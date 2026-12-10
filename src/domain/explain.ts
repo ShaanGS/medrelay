@@ -11,6 +11,11 @@ export type NameOf = (id: string) => string;
 
 const ORDER: Record<RiskLevel, number> = { critical: 0, high: 1, moderate: 2, ok: 3 };
 
+/** Upper-cases the first letter so a sentence that starts with an action reads correctly. */
+export function capitalise(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 function trendWords(trend: number): string {
   if (trend > 0.02) return `, rising by ${trend.toFixed(2)}/day`;
   if (trend < -0.02) return `, falling by ${Math.abs(trend).toFixed(2)}/day`;
@@ -40,7 +45,9 @@ export function explainShortage(
   );
   if (purchase) parts.push(`order ${purchase.quantity} units by ${purchase.orderBy}`);
   const action =
-    parts.length > 0 ? `${parts.join('; then ')}.` : 'No nearby surplus: escalate to the district store.';
+    parts.length > 0
+      ? capitalise(`${parts.join('; then ')}.`)
+      : 'No nearby surplus: escalate to the district store.';
   return { severity: f.risk, medicineId: f.medicineId, facilityId: f.facilityId, why, action };
 }
 

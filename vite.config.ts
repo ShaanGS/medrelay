@@ -6,9 +6,9 @@ export default defineConfig({
     include: ['tests/**/*.test.ts'],
     coverage: {
       provider: 'v8',
-      include: ['src/domain/**', 'src/data/**'],
-      exclude: ['src/domain/types.ts'],
-      thresholds: { lines: 95, functions: 95, branches: 80, statements: 95 },
+      include: ['src/**/*.ts'],
+      exclude: ['src/domain/types.ts', 'src/vite-env.d.ts'],
+      thresholds: { lines: 98, functions: 100, branches: 85, statements: 98 },
     },
   },
 });

@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Format
+        run: npm run format:check
+      - name: Lint (zero warnings)
+        run: npm run lint
+      - name: Type check (strict)
+        run: npm run typecheck
+      - name: Tests with coverage thresholds (unit, engine, UI + axe, contrast)
+        run: npm run test:coverage
+      - name: Production build
+        run: npm run build
+      - name: Dependency audit
+        run: npm audit --omit=dev --audit-level=high
+      - name: Bundle budget (JS under 20 KB raw)
+        run: |
+          size=$(cat dist/assets/*.js | wc -c)
+          echo "JS bundle: $size bytes"
+          test "$size" -lt 20480
