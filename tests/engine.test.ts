@@ -3,9 +3,15 @@ import { analyze, DEFAULT_SETTINGS } from '../src/domain/analyze';
 import { addDays, daysBetween } from '../src/domain/dates';
 import { BUFFER_DAYS } from '../src/domain/redistribution';
 import { sampleScenario, TODAY } from '../src/data/sample';
+import type { Forecast } from '../src/domain/types';
+import { must } from './helpers';
 
 const result = analyze(sampleScenario);
-const fc = (f: string, m: string) => result.forecasts.find((x) => x.facilityId === f && x.medicineId === m)!;
+const fc = (f: string, m: string): Forecast =>
+  must(
+    result.forecasts.find((x) => x.facilityId === f && x.medicineId === m),
+    `forecast ${m}@${f}`,
+  );
 
 describe('the challenge example (Medicine X at A/B/C)', () => {
   it('predicts Facility A runs out of Medicine X in about four days', () => {
@@ -21,13 +27,19 @@ describe('the challenge example (Medicine X at A/B/C)', () => {
   });
 
   it("flags that some of Facility B's Medicine X expires before it is used", () => {
-    const risk = result.expiryRisks.find((r) => r.batchId === 'X-B-01')!;
+    const risk = must(
+      result.expiryRisks.find((r) => r.batchId === 'X-B-01'),
+      'expiry risk X-B-01',
+    );
     expect(risk.action).toBe('redistribute');
     expect(risk.unitsAtRisk).toBe(31);
   });
 
   it('proposes a B → A transfer from the batch that would otherwise expire', () => {
-    const t = result.transfers.find((x) => x.medicineId === 'X' && x.toFacilityId === 'A')!;
+    const t = must(
+      result.transfers.find((x) => x.medicineId === 'X' && x.toFacilityId === 'A'),
+      'transfer of X to A',
+    );
     expect(t.fromFacilityId).toBe('B');
     expect(t.batchId).toBe('X-B-01');
     expect(t.quantity).toBe(21);
@@ -54,7 +66,10 @@ describe('network-wide decisions', () => {
   it('never leaves a donor below its own lead time + buffer', () => {
     for (const t of result.transfers) {
       const donor = fc(t.fromFacilityId, t.medicineId);
-      const med = sampleScenario.medicines.find((m) => m.id === t.medicineId)!;
+      const med = must(
+        sampleScenario.medicines.find((m) => m.id === t.medicineId),
+        'medicine',
+      );
       const sent = result.transfers
         .filter((x) => x.fromFacilityId === t.fromFacilityId && x.medicineId === t.medicineId)
         .reduce((s, x) => s + x.quantity, 0);
@@ -81,7 +96,10 @@ describe('network-wide decisions', () => {
   it('a demand surge raises risk and shortens cover', () => {
     const surge = analyze(sampleScenario, { ...DEFAULT_SETTINGS, demandMultiplier: 2 });
     const before = fc('C', 'X').daysOfCover;
-    const after = surge.forecasts.find((x) => x.facilityId === 'C' && x.medicineId === 'X')!.daysOfCover;
+    const after = must(
+      surge.forecasts.find((x) => x.facilityId === 'C' && x.medicineId === 'X'),
+      'surged forecast',
+    ).daysOfCover;
     expect(after).toBeLessThan(before);
   });
 
@@ -89,9 +107,12 @@ describe('network-wide decisions', () => {
     const critical = result.forecasts.filter((f) => f.risk === 'critical');
     expect(critical.length).toBeGreaterThan(0);
     for (const f of critical) {
-      const insight = result.insights.find(
-        (i) => i.facilityId === f.facilityId && i.medicineId === f.medicineId && i.severity === 'critical',
-      )!;
+      const insight = must(
+        result.insights.find(
+          (i) => i.facilityId === f.facilityId && i.medicineId === f.medicineId && i.severity === 'critical',
+        ),
+        'insight',
+      );
       expect(insight.why).toContain('units/day');
       expect(insight.action.length).toBeGreaterThan(10);
     }

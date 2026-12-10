@@ -15,11 +15,14 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-/** Gets an element by id; throws if the page markup is missing it. */
-export function byId<T extends HTMLElement>(id: string): T {
+/**
+ * Gets an element by id and checks its type at runtime, so no unchecked cast is needed.
+ * Throws if the page markup is missing the element or it is the wrong kind.
+ */
+export function byId<T extends HTMLElement>(id: string, kind: abstract new () => T): T {
   const node = document.getElementById(id);
-  if (!node) throw new Error(`Missing element #${id}`);
-  return node as T;
+  if (!(node instanceof kind)) throw new Error(`Missing or wrong element #${id}`);
+  return node;
 }
 
 /** Rebuilds a table from a caption, headers and rows of cells (strings or ready nodes). */

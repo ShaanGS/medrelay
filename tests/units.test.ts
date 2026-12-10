@@ -4,6 +4,7 @@ import { classifyRisk, daysUntilEmpty, linearTrend, smoothedLevel } from '../src
 import { recommendPurchase } from '../src/domain/procurement';
 import { shortfallUnits, surplusUnits, transitDays } from '../src/domain/redistribution';
 import type { Forecast, Medicine } from '../src/domain/types';
+import { must } from './helpers';
 
 const med: Medicine = { id: 'M', name: 'M', unit: 'u', leadTimeDays: 7, essential: true };
 const f = (onHand: number, dailyDemand: number): Forecast => ({
@@ -84,7 +85,7 @@ describe('redistribution sizing', () => {
 
 describe('procurement', () => {
   it('orders up to lead + review + safety when below the reorder point', () => {
-    const p = recommendPurchase(f(5, 1), med, [], '2026-12-11')!;
+    const p = must(recommendPurchase(f(5, 1), med, [], '2026-12-11'), 'purchase');
     expect(p.quantity).toBe(1 * (7 + 30 + 10) - 5);
     expect(p.orderBy).toBe('2026-12-11');
   });

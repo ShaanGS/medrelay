@@ -29,19 +29,19 @@ export function renderKpis(a: Analysis): void {
     [`${rescued}/${waste}`, 'expiring units rescued'],
     [String(a.purchases.length), 'purchase orders'],
   ];
-  byId('kpis').replaceChildren(
+  byId('kpis', HTMLElement).replaceChildren(
     ...items.map(([value, label]) => {
       const card = el('div', undefined, 'kpi');
       card.append(el('span', value, 'kpi-v'), el('span', label, 'kpi-l'));
       return card;
     }),
   );
-  byId('summary').textContent = items.map(([value, label]) => `${value} ${label}`).join(', ');
+  byId('summary', HTMLElement).textContent = items.map(([value, label]) => `${value} ${label}`).join(', ');
 }
 
 /** The decision feed: why, who, and the recommended action, most severe first. */
 export function renderInsights(a: Analysis, names: Names): void {
-  byId<HTMLOListElement>('insights').replaceChildren(
+  byId('insights', HTMLOListElement).replaceChildren(
     ...a.insights.map((i) => {
       const li = el('li', undefined, `insight ${i.severity}`);
       const head = el('p', undefined, 'insight-head');
@@ -58,7 +58,7 @@ export function renderInsights(a: Analysis, names: Names): void {
 /** Medicine × facility matrix of days of cover. */
 export function renderForecast(scenario: Scenario, a: Analysis, names: Names): void {
   fillTable(
-    byId('forecast'),
+    byId('forecast', HTMLTableElement),
     'Days of stock left per medicine and facility',
     ['Medicine', ...scenario.facilities.map((f) => f.name)],
     scenario.medicines.map((m) => [
@@ -99,7 +99,7 @@ export function renderTransfers(
   onApprove: (t: TransferProposal) => void,
 ): void {
   fillTable(
-    byId('transfers'),
+    byId('transfers', HTMLTableElement),
     'Transfer proposals awaiting approval',
     [
       'Medicine',
@@ -121,7 +121,9 @@ export function renderTransfers(
       `${t.distanceKm} km · ${t.transitDays} d`,
       `+${t.coverGainedDays.toFixed(0)} d`,
       String(t.wasteAvoided),
-      approveButton(t, approved.has(t.id), names, () => onApprove(t)),
+      approveButton(t, approved.has(t.id), names, () => {
+        onApprove(t);
+      }),
     ]),
   );
 }
@@ -129,7 +131,7 @@ export function renderTransfers(
 /** Batches that will expire unused or should be dispensed first. */
 export function renderExpiry(a: Analysis, names: Names): void {
   fillTable(
-    byId('expiry'),
+    byId('expiry', HTMLTableElement),
     'Batches at risk of expiring',
     ['Medicine', 'Facility', 'Batch', 'Expires', 'Units', 'Units at risk', 'Action'],
     a.expiryRisks.map((r) => [
@@ -147,7 +149,7 @@ export function renderExpiry(a: Analysis, names: Names): void {
 /** Purchase orders for what transfers can't cover. */
 export function renderPurchases(a: Analysis, names: Names): void {
   fillTable(
-    byId('purchases'),
+    byId('purchases', HTMLTableElement),
     'Purchase recommendations',
     ['Medicine', 'Facility', 'Order units', 'Order by', 'Why'],
     a.purchases.map((p) => [

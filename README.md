@@ -54,6 +54,15 @@ The simulated network uses the challenge's table exactly (Medicine X: 5 / 100 / 
 
 Each of these is asserted by a test in [engine.test.ts](tests/engine.test.ts).
 
+## Challenge expectations
+
+| The instructions expect                         | How MedRelay meets it                                                                                                                                  |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A smart, dynamic assistant                      | Re-plans the whole network instantly when demand, distance limit or delivery speed changes, and explains each recommendation ([main.ts](src/main.ts), [explain.ts](src/domain/explain.ts)) |
+| Logical decision making based on user context   | Every decision uses that facility's own consumption, batches, expiry dates, distances and lead times (see [Approach and logic](#approach-and-logic))     |
+| Practical and real-world usability              | Human approval for every transfer, order-by dates, FEFO dispensing, and safety stock kept at donors, all on a page that works on a phone               |
+| Clean and maintainable code                     | Pure domain functions, strict type-checked lint with enforced complexity limits, and 50 tests with 99% coverage (see [Code quality](#code-quality))   |
+
 ## Approach and logic
 
 MedRelay decides from each facility's own context: its consumption history, its batches and their expiry dates, its distance to other facilities and the medicine's supplier lead time. It does not follow a script. The pipeline runs per medicine: forecast → expiry risk → redistribution → procurement → explanation ([analyze.ts](src/domain/analyze.ts)).
@@ -166,10 +175,11 @@ No runtime dependencies: the shipped bundle is only this repo's code.
 ## Code quality
 
 - **TypeScript `strict`** plus `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noUnusedLocals` and `noUnusedParameters` ([tsconfig.json](tsconfig.json)).
-- **Zero** `any`, `@ts-ignore`, `@ts-expect-error`, `eslint-disable`, `TODO` or `FIXME` in `src/` and `tests/` (check with `grep -rnE ": any|as any|@ts-ignore|eslint-disable|TODO" src tests`).
-- **ESLint `strict` with `--max-warnings 0`** and Prettier at pinned versions. Both run first in CI.
+- **Zero** `any`, non-null `!`, unchecked `as` casts, `@ts-ignore`, `@ts-expect-error`, `eslint-disable`, `TODO` or `FIXME` in `src/` and `tests/` (check with `grep -rnE ": any|as any|@ts-ignore|eslint-disable|TODO" src tests`).
+- **typescript-eslint `strictTypeChecked` + `stylisticTypeChecked`** (type-aware) with `--max-warnings 0`, and Prettier at pinned versions. Both run first in CI ([eslint.config.js](eslint.config.js)).
+- **Enforced limits, not just intentions:** cyclomatic complexity ≤ 10, nesting depth ≤ 3, ≤ 60 lines per function, explicit return types on every function, no non-null assertions (`!`) and no unchecked type casts. DOM lookups are checked at runtime with `instanceof` ([dom.ts](src/ui/dom.ts)), and tests use a `must()` helper instead of `!` ([helpers.ts](tests/helpers.ts)).
 - **One-way layers:** `domain/` is pure functions with no DOM access. `ui/` only renders. `main.ts` wires them together.
-- **Small files and functions:** the largest source file is 166 lines ([redistribution.ts](src/domain/redistribution.ts)). The matcher is split into named steps (`openLedger`, `rankDonors`, `takeFromBatch`), and rendering into one function per panel.
+- **Small files and functions:** the largest source file is 181 lines ([redistribution.ts](src/domain/redistribution.ts)), and most of that is JSDoc and types. The matcher is split into named steps (`openLedger`, `candidatesFor`, `takeFromBatch`, `serveReceiver`), each well under the 60-line limit, and rendering into one function per panel.
 - **Written once:** shared rules (`isAtRisk`, `byExpiry`, `onHand`, `sumQuantity`, `makeNames`) live in [inventory.ts](src/domain/inventory.ts) and are reused everywhere. Every exported function has a JSDoc comment.
 - **Fails loudly on bad data:** malformed dates throw a `RangeError` ([dates.ts](src/domain/dates.ts)). Expired batches never count as stock. A donor batch is never promised to two receivers.
 - **Read-only types** for every domain object. Decision constants (`SMOOTHING_ALPHA`, `HIGH_RISK_MARGIN_DAYS`, `WATCH_MARGIN_DAYS`, `BUFFER_DAYS`, `REVIEW_PERIOD_DAYS`, `WATCH_WINDOW_DAYS`, `ESSENTIAL_SAFETY_DAYS`, `TREND_NOISE`) sit next to a comment explaining the reason.

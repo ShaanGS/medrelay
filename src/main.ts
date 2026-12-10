@@ -18,8 +18,8 @@ let settings: Settings = DEFAULT_SETTINGS;
 
 /** Wires a range input to a setting; non-numeric input is ignored rather than fed to the engine. */
 function slider(id: string, format: (v: number) => string, apply: (v: number) => Settings): void {
-  const input = byId<HTMLInputElement>(id);
-  const out = byId<HTMLOutputElement>(`${id}-out`);
+  const input = byId(id, HTMLInputElement);
+  const out = byId(`${id}-out`, HTMLOutputElement);
   input.addEventListener('input', () => {
     const value = Number(input.value);
     if (!Number.isFinite(value)) return;
@@ -31,7 +31,7 @@ function slider(id: string, format: (v: number) => string, apply: (v: number) =>
 
 function approve(t: TransferProposal): void {
   approved.add(t.id);
-  byId('approved').textContent =
+  byId('approved', HTMLElement).textContent =
     `Transfer approved: ${t.quantity} units, batch ${t.batchId}, ` +
     `${names.facility(t.fromFacilityId)} → ${names.facility(t.toFacilityId)}. ` +
     'A dispatch note is ready for the logistics team.';
@@ -49,7 +49,7 @@ function update(): void {
   renderPurchases(analysis, names);
 }
 
-byId('today').textContent = sampleScenario.today;
+byId('today', HTMLElement).textContent = sampleScenario.today;
 slider(
   'surge',
   (v) => `${v.toFixed(1)}×`,

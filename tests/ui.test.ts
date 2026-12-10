@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import axe from 'axe-core';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { must } from './helpers';
 
 const html = readFileSync(resolve(__dirname, '../index.html'), 'utf8');
 
@@ -14,7 +15,7 @@ beforeAll(async () => {
   await import('../src/main');
 });
 
-const rows = (id: string) => document.querySelectorAll(`#${id} tbody tr`);
+const rows = (id: string): NodeListOf<HTMLTableRowElement> => document.querySelectorAll(`#${id} tbody tr`);
 
 describe('dashboard', () => {
   it('renders every panel from the simulated network', () => {
@@ -27,7 +28,7 @@ describe('dashboard', () => {
   });
 
   it('approving a transfer marks it approved and announces it', () => {
-    const btn = document.querySelector<HTMLButtonElement>('#transfers button')!;
+    const btn = must(document.querySelector<HTMLButtonElement>('#transfers button'), '#transfers button');
     btn.click();
     expect(document.getElementById('approved')?.textContent).toContain('Transfer approved');
     expect(document.querySelector<HTMLButtonElement>('#transfers button')?.disabled).toBe(true);
@@ -35,7 +36,7 @@ describe('dashboard', () => {
 
   it('a demand surge re-runs the analysis and updates the label', () => {
     const before = document.getElementById('kpis')?.textContent;
-    const surge = document.querySelector<HTMLInputElement>('#surge')!;
+    const surge = must(document.querySelector<HTMLInputElement>('#surge'), '#surge');
     surge.value = '2.5';
     surge.dispatchEvent(new Event('input'));
     expect(document.getElementById('surge-out')?.textContent).toBe('2.5×');
@@ -47,7 +48,7 @@ describe('dashboard', () => {
       ['maxkm', '20', '20 km'],
       ['speed', '80', '80 km/day'],
     ] as const) {
-      const input = document.querySelector<HTMLInputElement>(`#${id}`)!;
+      const input = must(document.querySelector<HTMLInputElement>(`#${id}`), `#${id}`);
       input.value = value;
       input.dispatchEvent(new Event('input'));
       expect(document.getElementById(`${id}-out`)?.textContent).toBe(label);

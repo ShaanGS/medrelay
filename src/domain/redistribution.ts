@@ -42,11 +42,26 @@ export interface MatchInput {
   readonly today: string;
 }
 
-/** Units still free in each batch and still at risk of expiring, decremented as transfers are made. */
+/** Units still free per donor and per batch, and still at risk per batch; decremented as transfers are made. */
 interface Ledger {
   readonly surplus: Map<string, number>;
   readonly batchLeft: Map<string, number>;
   readonly atRiskLeft: Map<string, number>;
+}
+
+/** The matcher's working state for one medicine. */
+interface MatchContext {
+  readonly input: MatchInput;
+  readonly ledger: Ledger;
+  /** Units of expiring stock per facility, worked out once before ranking. */
+  readonly waste: ReadonlyMap<string, number>;
+}
+
+/** One batch at one donor that could serve the current receiver. */
+interface Candidate {
+  readonly donor: Forecast;
+  readonly batch: Batch;
+  readonly distanceKm: number;
 }
 
 function openLedger(input: MatchInput): Ledger {
@@ -61,22 +76,29 @@ function openLedger(input: MatchInput): Ledger {
 /** Units of expiring stock per facility: donors that would waste most are asked first. */
 function wasteByFacility(expiryRisks: readonly ExpiryRisk[]): Map<string, number> {
   const waste = new Map<string, number>();
-  for (const r of expiryRisks) {
-    if (r.action === 'redistribute') waste.set(r.facilityId, (waste.get(r.facilityId) ?? 0) + r.unitsAtRisk);
+  for (const r of expiryRisks.filter((risk) => risk.action === 'redistribute')) {
+    waste.set(r.facilityId, (waste.get(r.facilityId) ?? 0) + r.unitsAtRisk);
   }
   return waste;
 }
 
-/** Donors for one receiver: has surplus, within the distance limit, most waste first, then nearest. */
-function rankDonors(
-  receiver: Forecast,
-  input: MatchInput,
-  ledger: Ledger,
-  waste: ReadonlyMap<string, number>,
-): Forecast[] {
-  const distances = input.facilities.find((f) => f.id === receiver.facilityId)?.distanceKm ?? {};
+function distancesFrom(
+  facilities: readonly Facility[],
+  facilityId: string,
+): Readonly<Record<string, number>> {
+  return facilities.find((f) => f.id === facilityId)?.distanceKm ?? {};
+}
+
+/**
+ * Donor batches for one receiver, in the order they should be drawn from:
+ * donors with surplus inside the distance limit, most waste first, then nearest;
+ * within a donor, first-expiry-first-out.
+ */
+function candidatesFor(receiver: Forecast, ctx: MatchContext): Candidate[] {
+  const { input, ledger, waste } = ctx;
+  const distances = distancesFrom(input.facilities, receiver.facilityId);
   const km = (id: string): number => distances[id] ?? Infinity;
-  return input.forecasts
+  const donors = input.forecasts
     .filter((d) => d.facilityId !== receiver.facilityId && (ledger.surplus.get(d.facilityId) ?? 0) > 0)
     .filter((d) => km(d.facilityId) <= input.settings.maxTransferKm)
     .sort(
@@ -84,29 +106,31 @@ function rankDonors(
         (waste.get(b.facilityId) ?? 0) - (waste.get(a.facilityId) ?? 0) ||
         km(a.facilityId) - km(b.facilityId),
     );
+  return donors.flatMap((donor) => {
+    const batches = input.records.find((r) => r.facilityId === donor.facilityId)?.batches ?? [];
+    return [...batches].sort(byExpiry).map((batch) => ({ donor, batch, distanceKm: km(donor.facilityId) }));
+  });
 }
 
-/** Takes what one donor batch can safely give the receiver and records it in the ledger. */
+/** Takes what one donor batch can safely give the receiver, records it in the ledger, and returns the proposal. */
 function takeFromBatch(
-  batch: Batch,
-  need: number,
-  donor: Forecast,
+  ctx: MatchContext,
   receiver: Forecast,
-  distanceKm: number,
-  input: MatchInput,
-  ledger: Ledger,
+  candidate: Candidate,
+  need: number,
 ): TransferProposal | null {
+  const { input, ledger } = ctx;
+  const { donor, batch, distanceKm } = candidate;
   const transit = transitDays(distanceKm, input.settings.kmPerDay);
-  const usableByReceiver = Math.floor(
-    (daysBetween(input.today, batch.expiry) - transit) * receiver.dailyDemand,
-  );
+  const usableDays = daysBetween(input.today, batch.expiry) - transit;
   const quantity = Math.min(
     need,
     ledger.surplus.get(donor.facilityId) ?? 0,
     ledger.batchLeft.get(batch.batchId) ?? 0,
-    usableByReceiver,
+    Math.floor(usableDays * receiver.dailyDemand),
   );
   if (quantity <= 0) return null;
+
   const atRisk = ledger.atRiskLeft.get(batch.batchId) ?? 0;
   const wasteAvoided = Math.min(quantity, atRisk);
   ledger.surplus.set(donor.facilityId, (ledger.surplus.get(donor.facilityId) ?? 0) - quantity);
@@ -127,6 +151,21 @@ function takeFromBatch(
   };
 }
 
+/** Draws from donor batches in order until the receiver's shortfall is covered or nothing usable is left. */
+function serveReceiver(receiver: Forecast, ctx: MatchContext): TransferProposal[] {
+  let need = shortfallUnits(receiver, ctx.input.medicine);
+  const proposals: TransferProposal[] = [];
+  for (const candidate of candidatesFor(receiver, ctx)) {
+    if (need <= 0) break;
+    const proposal = takeFromBatch(ctx, receiver, candidate, need);
+    if (proposal) {
+      proposals.push(proposal);
+      need -= proposal.quantity;
+    }
+  }
+  return proposals;
+}
+
 /**
  * Greedy matching for one medicine: the receiver with the least cover is served first,
  * from the donor that would waste the most stock to expiry, then the nearest.
@@ -134,33 +173,9 @@ function takeFromBatch(
  * and no batch or donor surplus is ever promised twice.
  */
 export function proposeTransfers(input: MatchInput): TransferProposal[] {
-  const ledger = openLedger(input);
-  const waste = wasteByFacility(input.expiryRisks);
-  const receivers = input.forecasts.filter(forecastAtRisk).sort((a, b) => a.daysOfCover - b.daysOfCover);
-  const proposals: TransferProposal[] = [];
-
-  for (const receiver of receivers) {
-    let need = shortfallUnits(receiver, input.medicine);
-    const distances = input.facilities.find((f) => f.id === receiver.facilityId)?.distanceKm ?? {};
-    for (const donor of rankDonors(receiver, input, ledger, waste)) {
-      const batches = input.records.find((r) => r.facilityId === donor.facilityId)?.batches ?? [];
-      for (const batch of [...batches].sort(byExpiry)) {
-        if (need <= 0) break;
-        const proposal = takeFromBatch(
-          batch,
-          need,
-          donor,
-          receiver,
-          distances[donor.facilityId] ?? 0,
-          input,
-          ledger,
-        );
-        if (proposal) {
-          proposals.push(proposal);
-          need -= proposal.quantity;
-        }
-      }
-    }
-  }
-  return proposals;
+  const ctx: MatchContext = { input, ledger: openLedger(input), waste: wasteByFacility(input.expiryRisks) };
+  return input.forecasts
+    .filter(forecastAtRisk)
+    .sort((a, b) => a.daysOfCover - b.daysOfCover)
+    .flatMap((receiver) => serveReceiver(receiver, ctx));
 }
