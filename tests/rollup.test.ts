@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { sampleScenario } from '../src/data/sample';
 import { analyze } from '../src/domain/analyze';
 import { facilityRollups, riskMix } from '../src/domain/rollup';
-import { days, formatDate, splitName } from '../src/ui/parts';
+import { days, formatDate, formatShortDate, route, splitName, units } from '../src/lib/format';
 import { must } from './helpers';
 
 const analysis = analyze(sampleScenario);
@@ -46,8 +46,16 @@ describe('presentational helpers', () => {
     expect(formatDate('2026-12-11')).toBe('11 Dec 2026');
   });
 
+  it('shortens routes and dates for narrow labels, and pluralises units', () => {
+    expect(route('Facility B', 'Facility A')).toBe('Facility B → A');
+    expect(route('Depot', 'Clinic North')).toBe('Depot → Clinic North');
+    expect(formatShortDate('2026-12-15')).toBe('15 Dec');
+    expect(units(1)).toBe('1 unit');
+    expect(units(3)).toBe('3 units');
+  });
+
   it('formats days of cover, with a dash for unlimited cover', () => {
-    expect(days(4.06)).toBe('4.1 d');
+    expect(days(4.06)).toBe('4.1 days');
     expect(days(Infinity)).toBe('—');
   });
 });

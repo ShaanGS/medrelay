@@ -40,3 +40,11 @@ export function facilityRollups(scenario: Pick<Scenario, 'facilities'>, a: Analy
     };
   });
 }
+
+/** Total units used per day across the whole network, oldest first (for the demand sparkline). */
+export function networkDemand(scenario: Pick<Scenario, 'stock'>): number[] {
+  const length = Math.max(0, ...scenario.stock.map((s) => s.dailyConsumption.length));
+  return Array.from({ length }, (_, day) =>
+    scenario.stock.reduce((sum, s) => sum + (s.dailyConsumption[day] ?? 0), 0),
+  );
+}

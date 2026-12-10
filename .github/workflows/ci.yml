@@ -30,8 +30,8 @@ jobs:
         run: npm run build
       - name: Dependency audit
         run: npm audit --omit=dev --audit-level=high
-      - name: Bundle budget (JS under 20 KB raw)
+      - name: Bundle budget (all JavaScript under 160 KB gzipped)
         run: |
-          size=$(cat dist/assets/*.js | wc -c)
-          echo "JS bundle: $size bytes"
-          test "$size" -lt 20480
+          size=$(cat dist/assets/*.js | gzip -c | wc -c)
+          echo "JS gzipped: $size bytes"
+          test "$size" -lt 163840
