@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="MedRelay predicts essential medicine stockouts, flags expiring stock and proposes transfers between healthcare facilities before patients are turned away."
+    />
+    <title>MedRelay · Medicine supply intelligence</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="top">
+      <div>
+        <h1>MedRelay</h1>
+        <p class="tag">Prevent essential medicine stockouts before they happen.</p>
+      </div>
+      <p class="today">Simulated network · data as of <time id="today"></time></p>
+    </header>
+
+    <main id="main">
+      <section aria-labelledby="ctl-h" class="panel controls">
+        <h2 id="ctl-h">What-if controls</h2>
+        <div class="ctl">
+          <label for="surge">Demand surge <output id="surge-out" for="surge">1.0×</output></label>
+          <input id="surge" type="range" min="0.5" max="2.5" step="0.1" value="1" />
+        </div>
+        <div class="ctl">
+          <label for="maxkm">Max transfer distance <output id="maxkm-out" for="maxkm">50 km</output></label>
+          <input id="maxkm" type="range" min="10" max="100" step="5" value="50" />
+        </div>
+        <div class="ctl">
+          <label for="speed">Delivery speed <output id="speed-out" for="speed">40 km/day</output></label>
+          <input id="speed" type="range" min="10" max="120" step="10" value="40" />
+        </div>
+      </section>
+
+      <section aria-label="Network summary" class="kpis" id="kpis"></section>
+
+      <section aria-labelledby="ins-h" class="panel">
+        <h2 id="ins-h">Decision intelligence: why, who, and what to do</h2>
+        <ol id="insights" class="insights" aria-live="polite"></ol>
+      </section>
+
+      <section aria-labelledby="fc-h" class="panel">
+        <h2 id="fc-h">Predictive stockout intelligence</h2>
+        <p class="hint">Days of stock left at each facility, from smoothed consumption and its trend.</p>
+        <div class="scroll"><table id="forecast"></table></div>
+      </section>
+
+      <section aria-labelledby="tr-h" class="panel">
+        <h2 id="tr-h">Smart redistribution: transfer proposals</h2>
+        <p class="hint">
+          Each proposal waits for an authorised pharmacist to approve it. Nothing moves automatically.
+        </p>
+        <div class="scroll"><table id="transfers"></table></div>
+        <p id="approved" class="approved" role="status" aria-live="polite"></p>
+      </section>
+
+      <section aria-labelledby="ex-h" class="panel">
+        <h2 id="ex-h">Medicine expiry intelligence</h2>
+        <div class="scroll"><table id="expiry"></table></div>
+      </section>
+
+      <section aria-labelledby="po-h" class="panel">
+        <h2 id="po-h">Intelligent procurement planning</h2>
+        <div class="scroll"><table id="purchases"></table></div>
+      </section>
+    </main>
+    <footer class="foot">
+      <p>
+        Simulated data for demonstration. Recommendations support, and never replace, authorised personnel.
+      </p>
+    </footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
