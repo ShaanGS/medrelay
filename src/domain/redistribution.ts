@@ -14,16 +14,19 @@ import type {
 /** Days of cover beyond the lead time that a receiver is topped up to, and a donor must keep. */
 export const BUFFER_DAYS = 14;
 
-/** Units a donor can give away and still hold lead time + buffer of its own demand. */
-export function surplusUnits(forecast: Forecast, medicine: Medicine): number {
-  const keep = forecast.dailyDemand * (medicine.leadTimeDays + BUFFER_DAYS);
-  return Math.max(0, Math.floor(forecast.onHand - keep));
+/** Units that cover lead time + buffer days of a facility's own demand. */
+export function targetUnits(forecast: Forecast, medicine: Medicine): number {
+  return forecast.dailyDemand * (medicine.leadTimeDays + BUFFER_DAYS);
 }
 
-/** Units a receiver needs to reach lead time + buffer days of cover. */
+/** Units a donor can give away and still hold its own target. */
+export function surplusUnits(forecast: Forecast, medicine: Medicine): number {
+  return Math.max(0, Math.floor(forecast.onHand - targetUnits(forecast, medicine)));
+}
+
+/** Units a receiver needs to reach its target. */
 export function shortfallUnits(forecast: Forecast, medicine: Medicine): number {
-  const target = forecast.dailyDemand * (medicine.leadTimeDays + BUFFER_DAYS);
-  return Math.max(0, Math.ceil(target - forecast.onHand));
+  return Math.max(0, Math.ceil(targetUnits(forecast, medicine) - forecast.onHand));
 }
 
 /** Whole days a delivery takes; even a short trip takes at least one day. */

@@ -26,15 +26,15 @@ export function recommendPurchase(
   today: string,
 ): PurchaseRecommendation | null {
   if (forecast.dailyDemand <= 0) return null;
+  const safety = safetyDays(medicine);
   const sameMedicine = (t: TransferProposal): boolean => t.medicineId === medicine.id;
   const incoming = sumQuantity(transfers, (t) => sameMedicine(t) && t.toFacilityId === forecast.facilityId);
   const outgoing = sumQuantity(transfers, (t) => sameMedicine(t) && t.fromFacilityId === forecast.facilityId);
   const position = forecast.onHand + incoming - outgoing;
-  const reorderPoint = forecast.dailyDemand * (medicine.leadTimeDays + safetyDays(medicine));
+  const reorderPoint = forecast.dailyDemand * (medicine.leadTimeDays + safety);
   if (position > reorderPoint) return null;
 
-  const orderUpTo =
-    forecast.dailyDemand * (medicine.leadTimeDays + REVIEW_PERIOD_DAYS + safetyDays(medicine));
+  const orderUpTo = forecast.dailyDemand * (medicine.leadTimeDays + REVIEW_PERIOD_DAYS + safety);
   const coverDays = position / forecast.dailyDemand;
   const slackDays = Math.max(0, Math.floor(coverDays - medicine.leadTimeDays));
   return {
@@ -44,6 +44,6 @@ export function recommendPurchase(
     orderBy: addDays(today, slackDays),
     reason:
       `${position.toFixed(0)} units after transfers last ${coverDays.toFixed(1)} days; ` +
-      `supplier lead time is ${medicine.leadTimeDays} days plus ${safetyDays(medicine)} safety days.`,
+      `supplier lead time is ${medicine.leadTimeDays} days plus ${safety} safety days.`,
   };
 }

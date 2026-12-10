@@ -30,10 +30,19 @@ describe('colour contrast (WCAG AA, 4.5:1 for text)', () => {
     ['ok badge', v('ok'), v('ok-bg')],
     ['button text', '#ffffff', v('accent')],
     ['approved button', '#ffffff', v('ok')],
-    ['header tagline', '#d6e4f2', '#0d2a45'],
+    ['header tagline', v('header-ink'), v('header-bg')],
+    ['table header text', v('ink'), v('table-head')],
+    ['insight text', v('ink'), v('surface-alt')],
   ];
   it.each(pairs)('%s meets 4.5:1', (_label, fg, bg) => {
     expect(ratio(fg, bg)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each([
+    ['page', v('bg')],
+    ['cards', v('card')],
+  ])('focus ring meets 3:1 against the %s background', (_label, bg) => {
+    expect(ratio(v('focus'), bg)).toBeGreaterThanOrEqual(3);
   });
 
   it('uses no font size below 0.75rem (12px)', () => {

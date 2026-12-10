@@ -1,5 +1,6 @@
-import { forecastAtRisk, type Names } from '../domain/inventory';
-import type { Analysis, RiskLevel, Scenario, TransferProposal } from '../domain/types';
+import type { Summary } from '../domain/analyze';
+import type { Names } from '../domain/inventory';
+import type { Analysis, ExpiryRisk, RiskLevel, Scenario, TransferProposal } from '../domain/types';
 import { byId, el, fillTable } from './dom';
 
 const RISK_LABEL: Record<RiskLevel, string> = {
@@ -14,20 +15,24 @@ function badge(risk: RiskLevel, text?: string): HTMLElement {
   return el('span', text ?? RISK_LABEL[risk], `badge ${risk}`);
 }
 
+/** How each expiry action is shown: its severity colour and its label. */
+const ACTION_BADGE: Record<ExpiryRisk['action'], { readonly risk: RiskLevel; readonly label: string }> = {
+  redistribute: { risk: 'high', label: 'Redistribute' },
+  expired: { risk: 'high', label: 'Expired' },
+  'use-first': { risk: 'moderate', label: 'Use first' },
+};
+
 function days(n: number): string {
   return Number.isFinite(n) ? `${n.toFixed(1)} d` : '—';
 }
 
 /** Network headline numbers, plus a one-line summary for screen readers. */
-export function renderKpis(a: Analysis): void {
-  const atRisk = a.forecasts.filter(forecastAtRisk).length;
-  const waste = a.expiryRisks.reduce((s, r) => s + (r.action === 'redistribute' ? r.unitsAtRisk : 0), 0);
-  const rescued = a.transfers.reduce((s, t) => s + t.wasteAvoided, 0);
+export function renderKpis(s: Summary): void {
   const items: readonly (readonly [string, string])[] = [
-    [String(atRisk), 'stockouts predicted'],
-    [String(a.transfers.length), 'transfers proposed'],
-    [`${rescued}/${waste}`, 'expiring units rescued'],
-    [String(a.purchases.length), 'purchase orders'],
+    [String(s.stockoutsPredicted), 'stockouts predicted'],
+    [String(s.transfersProposed), 'transfers proposed'],
+    [`${s.expiringUnitsRescued}/${s.expiringUnits}`, 'expiring units rescued'],
+    [String(s.purchaseOrders), 'purchase orders'],
   ];
   byId('kpis', HTMLElement).replaceChildren(
     ...items.map(([value, label]) => {
@@ -141,7 +146,7 @@ export function renderExpiry(a: Analysis, names: Names): void {
       `${r.expiry} (${r.daysToExpiry} d)`,
       String(r.quantity),
       String(r.unitsAtRisk),
-      badge(r.action === 'use-first' ? 'moderate' : 'high', r.action.replace('-', ' ')),
+      badge(ACTION_BADGE[r.action].risk, ACTION_BADGE[r.action].label),
     ]),
   );
 }

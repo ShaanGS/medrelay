@@ -19,7 +19,7 @@ A patient needs an essential medicine and the pharmacy has none. Eighteen kilome
 
 1. **See the risk early.** Each medicine at each facility gets a forecast: days of stock left, the predicted stockout date and a risk level measured against the supplier's lead time.
 2. **Catch waste.** Batches are walked first-expiry-first-out (FEFO) to count the units that will still be on the shelf on their expiry date.
-3. **Match surplus to shortage.** Donors keep their own safety stock. Expiring stock goes first, to the nearest facility, and only in amounts the receiver can use before the expiry date, after transit time.
+3. **Match surplus to shortage.** Donors keep their own safety stock. The facility with the least cover is served first, from the donor that would otherwise waste the most, then the nearest, and only in amounts the receiver can use before the expiry date, after transit time.
 4. **Order the rest.** Purchase orders cover what transfers can't, sized by an order-up-to policy, each with an "order by" date.
 5. **Explain and approve.** Every critical or high risk is explained: why it may run out, who is affected, and which action lowers the risk. A pharmacist approves each transfer.
 6. **Ask "what if".** Sliders for a demand surge, the transport distance limit and delivery speed re-run the whole analysis instantly.
@@ -61,7 +61,7 @@ Each of these is asserted by a test in [engine.test.ts](tests/engine.test.ts).
 | A smart, dynamic assistant                      | Re-plans the whole network instantly when demand, distance limit or delivery speed changes, and explains each recommendation ([main.ts](src/main.ts), [explain.ts](src/domain/explain.ts)) |
 | Logical decision making based on user context   | Every decision uses that facility's own consumption, batches, expiry dates, distances and lead times (see [Approach and logic](#approach-and-logic))     |
 | Practical and real-world usability              | Human approval for every transfer, order-by dates, FEFO dispensing, and safety stock kept at donors, all on a page that works on a phone               |
-| Clean and maintainable code                     | Pure domain functions, strict type-checked lint with enforced complexity limits, and 50 tests with 99% coverage (see [Code quality](#code-quality))   |
+| Clean and maintainable code                     | Pure domain functions, strict type-checked lint with enforced complexity limits, and 54 tests with 99% coverage (see [Code quality](#code-quality))   |
 
 ## Approach and logic
 
@@ -179,7 +179,7 @@ No runtime dependencies: the shipped bundle is only this repo's code.
 - **typescript-eslint `strictTypeChecked` + `stylisticTypeChecked`** (type-aware) with `--max-warnings 0`, and Prettier at pinned versions. Both run first in CI ([eslint.config.js](eslint.config.js)).
 - **Enforced limits, not just intentions:** cyclomatic complexity ≤ 10, nesting depth ≤ 3, ≤ 60 lines per function, explicit return types on every function, no non-null assertions (`!`) and no unchecked type casts. DOM lookups are checked at runtime with `instanceof` ([dom.ts](src/ui/dom.ts)), and tests use a `must()` helper instead of `!` ([helpers.ts](tests/helpers.ts)).
 - **One-way layers:** `domain/` is pure functions with no DOM access. `ui/` only renders. `main.ts` wires them together.
-- **Small files and functions:** the largest source file is 181 lines ([redistribution.ts](src/domain/redistribution.ts)), and most of that is JSDoc and types. The matcher is split into named steps (`openLedger`, `candidatesFor`, `takeFromBatch`, `serveReceiver`), each well under the 60-line limit, and rendering into one function per panel.
+- **Small files and functions:** the largest source file is 184 lines ([redistribution.ts](src/domain/redistribution.ts)), and most of that is JSDoc and types. The matcher is split into named steps (`openLedger`, `candidatesFor`, `takeFromBatch`, `serveReceiver`), each well under the 60-line limit, and rendering into one function per panel.
 - **Written once:** shared rules (`isAtRisk`, `byExpiry`, `onHand`, `sumQuantity`, `makeNames`) live in [inventory.ts](src/domain/inventory.ts) and are reused everywhere. Every exported function has a JSDoc comment.
 - **Fails loudly on bad data:** malformed dates throw a `RangeError` ([dates.ts](src/domain/dates.ts)). Expired batches never count as stock. A donor batch is never promised to two receivers.
 - **Read-only types** for every domain object. Decision constants (`SMOOTHING_ALPHA`, `HIGH_RISK_MARGIN_DAYS`, `WATCH_MARGIN_DAYS`, `BUFFER_DAYS`, `REVIEW_PERIOD_DAYS`, `WATCH_WINDOW_DAYS`, `ESSENTIAL_SAFETY_DAYS`, `TREND_NOISE`) sit next to a comment explaining the reason.
@@ -202,28 +202,29 @@ See [SECURITY.md](SECURITY.md) for the threat model and known limitations.
 - **Colour contrast checked numerically** (≥ 4.5:1) for every text/background pair ([contrast.test.ts](tests/contrast.test.ts)), because jsdom can't measure contrast.
 - Font sizes in `rem` with nothing under 12px (also tested). `lang="en"`, a skip link, landmark sections with headings, table captions and `scope="col"` headers.
 - A one-line `role="status"` summary announces changes without re-reading the whole feed on every slider move, and approvals are announced in their own status region. Labelled sliders with `<output>`. Descriptive `aria-label` on each Approve button.
-- 44px minimum touch targets, a visible focus ring, `prefers-reduced-motion` respected, and a responsive layout down to phone width.
+- Focus returns to the confirmation after an approval, and sliders announce formatted values (`aria-valuetext`).
+- 44px minimum touch targets, a high-contrast focus ring (≥ 3:1, tested), `prefers-reduced-motion` respected, and a responsive layout down to phone width.
 
 ## Efficiency
 
-- **Build output** (`npm run build`): JS 14.5 KB (5.5 KB gzip), CSS 3.1 KB (1.2 KB gzip), HTML 3.4 KB. CI fails if JS grows past 20 KB.
+- **Build output** (`npm run build`): JS 15.3 KB (5.8 KB gzip), CSS 3.1 KB (1.2 KB gzip), HTML 3.4 KB. CI fails if JS grows past 20 KB.
 - **Content-hashed assets** cached `public, max-age=31536000, immutable`. HTML revalidates on every load.
 - **No framework, no runtime dependencies, no network calls** after load. The full analysis of 12 medicine-facility pairs re-runs synchronously on each slider move.
 - Small, bounded algorithms: the forecast is O(history), FEFO is O(batches · log batches), and matching is O(facilities² + batches) per medicine, with waste per facility worked out once before ranking.
 
 ## Testing
 
-**50 automated tests run on every push** (`npm test`):
+**54 automated tests run on every push** (`npm test`):
 
 | Suite                                          | Tests | What it proves                                                                                              |
 | ---------------------------------------------- | ----- | ----------------------------------------------------------------------------------------------------------- |
 | [engine.test.ts](tests/engine.test.ts)         | 12    | The challenge's example end to end with exact figures (4.1 days, 31 at risk, 21 sent); donor safety stock kept; transfers usable before expiry; distance limit; surge; explanations |
 | [units.test.ts](tests/units.test.ts)           | 12    | Every pure rule: smoothing, trend, cover, risk bands, FEFO actions, surplus, shortfall, transit, order-up-to |
 | [ui.test.ts](tests/ui.test.ts)                 | 5     | Dashboard renders all panels; approval works and is announced; sliders re-run the analysis; axe WCAG 2.2 AA |
-| [contrast.test.ts](tests/contrast.test.ts)     | 11    | Contrast ≥ 4.5:1 for every colour pair; no font under 12px                                                  |
+| [contrast.test.ts](tests/contrast.test.ts)     | 15    | Text contrast ≥ 4.5:1 for every colour pair; focus ring ≥ 3:1; no font under 12px                                                  |
 | [rules.test.ts](tests/rules.test.ts)           | 10    | Strict dates; expired stock excluded; no batch promised twice; id-safe names; every explanation branch      |
 
-**Coverage** (`npm run test:coverage`): 99.1% of statements and lines, 100% of functions, 91% of branches. CI fails below 99 / 100 / 90.
+**Coverage** (`npm run test:coverage`): 99.2% of statements and lines, 100% of functions, 92% of branches. CI fails below 99 / 100 / 90.
 
 CI ([ci.yml](.github/workflows/ci.yml)) runs format, lint, types, tests with coverage, the production build, the dependency audit and the bundle budget.
 

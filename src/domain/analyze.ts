@@ -13,11 +13,12 @@ export const DEFAULT_SETTINGS: Settings = { demandMultiplier: 1, maxTransferKm: 
 function analyzeMedicine(scenario: Scenario, medicine: Medicine, settings: Settings, names: Names): Analysis {
   const { today } = scenario;
   const records = scenario.stock.filter((s) => s.medicineId === medicine.id);
-  const forecasts = records.map((r) => forecastRecord(r, medicine.leadTimeDays, today, settings));
-  const risks = records.flatMap((r, i) => {
-    const f = forecasts[i];
-    return f ? expiryRisks(r, f, today) : [];
-  });
+  const pairs = records.map((record) => ({
+    record,
+    forecast: forecastRecord(record, medicine.leadTimeDays, today, settings),
+  }));
+  const forecasts = pairs.map((p) => p.forecast);
+  const risks = pairs.flatMap(({ record, forecast }) => expiryRisks(record, forecast, today));
   const transfers = proposeTransfers({
     medicine,
     facilities: scenario.facilities,
@@ -38,6 +39,28 @@ function analyzeMedicine(scenario: Scenario, medicine: Medicine, settings: Setti
     ...risks.filter((r) => r.action === 'redistribute').map((r) => explainExpiry(r, transfers, names)),
   ];
   return { forecasts, expiryRisks: risks, transfers, purchases, insights };
+}
+
+/** Headline numbers for the network, computed in the domain so the UI only formats them. */
+export interface Summary {
+  readonly stockoutsPredicted: number;
+  readonly transfersProposed: number;
+  readonly expiringUnits: number;
+  readonly expiringUnitsRescued: number;
+  readonly purchaseOrders: number;
+}
+
+/** Summarises an analysis into the dashboard's headline numbers. */
+export function summarize(a: Analysis): Summary {
+  return {
+    stockoutsPredicted: a.forecasts.filter(forecastAtRisk).length,
+    transfersProposed: a.transfers.length,
+    expiringUnits: a.expiryRisks
+      .filter((r) => r.action === 'redistribute')
+      .reduce((sum, r) => sum + r.unitsAtRisk, 0),
+    expiringUnitsRescued: a.transfers.reduce((sum, t) => sum + t.wasteAvoided, 0),
+    purchaseOrders: a.purchases.length,
+  };
 }
 
 /**
