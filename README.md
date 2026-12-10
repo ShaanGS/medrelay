@@ -123,7 +123,7 @@ npm run dev        # http://localhost:5173
 | `npm run format:check`  | Prettier                                              |
 | `npm run verify`        | All of the above, in CI order                         |
 
-**Deploy to Google Cloud Run:** `gcloud run deploy medrelay --source . --region asia-south1 --allow-unauthenticated`. The [Dockerfile](Dockerfile) builds the bundle and serves it with nginx on port 8080, sending the same security headers as [vercel.json](vercel.json) (see [nginx.conf](nginx.conf)).
+**Deploy to Google Cloud Run (optional; the live link runs on Vercel):** `gcloud run deploy medrelay --source . --region asia-south1 --allow-unauthenticated`. The [Dockerfile](Dockerfile) builds the bundle and serves it with nginx on port 8080, sending the same security headers as [vercel.json](vercel.json) (see [nginx.conf](nginx.conf)).
 
 ## How it works
 
@@ -159,7 +159,7 @@ npm run dev        # http://localhost:5173
 
 | Languages             | Build             | Testing                                  | Quality                               | Deploy                                     |
 | --------------------- | ----------------- | ---------------------------------------- | ------------------------------------- | ------------------------------------------ |
-| TypeScript 5 (strict), HTML, CSS | Vite 6 | Vitest 3, jsdom, axe-core, V8 coverage | ESLint 9 + typescript-eslint (strict), Prettier 3 | Google Cloud Run (Docker + nginx), Vercel |
+| TypeScript 5 (strict), HTML, CSS | Vite 6 | Vitest 3, jsdom, axe-core, V8 coverage | ESLint 9 + typescript-eslint (strict), Prettier 3 | Vercel (live link); Docker + nginx image ready for Google Cloud Run |
 
 No runtime dependencies: the shipped bundle is only this repo's code.
 
