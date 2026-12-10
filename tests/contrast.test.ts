@@ -30,9 +30,11 @@ describe('colour contrast (WCAG AA, 4.5:1 for text)', () => {
     ['ok badge', v('ok'), v('ok-bg')],
     ['button text', '#ffffff', v('accent')],
     ['approved button', '#ffffff', v('ok')],
-    ['header tagline', v('header-ink'), v('header-bg')],
+    ['sidebar links', v('sidebar-ink'), v('sidebar-bg')],
+    ['muted text on alternate surfaces', v('muted'), v('surface-alt')],
+    ['badge count', v('accent-ink'), v('accent')],
     ['table header text', v('ink'), v('table-head')],
-    ['insight text', v('ink'), v('surface-alt')],
+    ['text on hovered rows', v('ink'), v('surface-alt')],
   ];
   it.each(pairs)('%s meets 4.5:1', (_label, fg, bg) => {
     expect(ratio(fg, bg)).toBeGreaterThanOrEqual(4.5);

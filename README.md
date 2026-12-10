@@ -35,12 +35,12 @@ The challenge: _"Build an AI-powered medicine supply intelligence platform that 
 | "intelligently recommends stock redistribution between healthcare facilities"                              | Greedy matching: most urgent receiver first, the donor that would waste the most first, then the nearest                                                          | [redistribution.ts](src/domain/redistribution.ts) `proposeTransfers`                          |
 | "digital inventory records, historical consumption data, medicine expiry information and simulated supply-chain data" | Batches with expiry dates, 28 days of daily consumption, inter-facility distances and supplier lead times                                                | [sample.ts](src/data/sample.ts), [types.ts](src/domain/types.ts)                              |
 | "prevent medicine shortages before they happen rather than reacting after stock runs out"                  | Risk is judged against the supplier lead time, so a medicine is flagged while an order or transfer can still arrive                                              | [forecast.ts](src/domain/forecast.ts) `classifyRisk`                                          |
-| **1. Predictive Stockout Intelligence**: "predict which medicines are likely to run out and when"          | Days of cover, a stockout date and a risk badge for every medicine × facility                                                                                    | [forecast.ts](src/domain/forecast.ts), forecast table in [render.ts](src/ui/render.ts)         |
+| **1. Predictive Stockout Intelligence**: "predict which medicines are likely to run out and when"          | Days of cover, a stockout date and a risk badge for every medicine × facility                                                                                    | [forecast.ts](src/domain/forecast.ts), forecast table in [tables.ts](src/ui/tables.ts)         |
 | **2. Medicine Expiry Intelligence**: "recommend inventory actions to minimise avoidable wastage"           | FEFO walk per batch: `redistribute`, `use-first` or `expired`, plus units at risk                                                                      | [expiry.ts](src/domain/expiry.ts)                                                             |
 | **3. Smart Resource Redistribution**: "considering expiry dates and transportation constraints"            | Each transfer must be usable before expiry after transit; a maximum distance and a delivery speed are enforced                                                    | [redistribution.ts](src/domain/redistribution.ts)                                             |
 | **4. Intelligent Procurement Planning**: "consumption trends, available stock, expected demand and replenishment lead times" | Order-up-to = demand × (lead time + 30-day review + safety days), after incoming and outgoing transfers; "order by" = last day an order still lands | [procurement.ts](src/domain/procurement.ts)                                                   |
 | **5. AI Decision Intelligence**: "why a shortage may occur, which facilities are affected and which supply-chain action could reduce the risk" | A generated explanation per risk, with the recommended action, sorted by severity                                                  | [explain.ts](src/domain/explain.ts)                                                           |
-| "generates a transfer proposal for authorised personnel"                                                   | Every transfer has an Approve button; nothing is dispatched automatically                                                                                         | [render.ts](src/ui/render.ts), [main.ts](src/main.ts)                                         |
+| "generates a transfer proposal for authorised personnel"                                                   | Every transfer has an Approve button; nothing is dispatched automatically                                                                                         | [tables.ts](src/ui/tables.ts), [main.ts](src/main.ts)                                         |
 | "demonstrate the intelligence and decision-making workflow using simulated data"                           | Deterministic simulated network built on the challenge's exact unit counts                                                                                        | [sample.ts](src/data/sample.ts)                                                               |
 
 ### The challenge's own example, reproduced
@@ -61,7 +61,7 @@ Each of these is asserted by a test in [engine.test.ts](tests/engine.test.ts).
 | A smart, dynamic assistant                      | Re-plans the whole network instantly when demand, distance limit or delivery speed changes, and explains each recommendation ([main.ts](src/main.ts), [explain.ts](src/domain/explain.ts)) |
 | Logical decision making based on user context   | Every decision uses that facility's own consumption, batches, expiry dates, distances and lead times (see [Approach and logic](#approach-and-logic))     |
 | Practical and real-world usability              | Human approval for every transfer, order-by dates, FEFO dispensing, and safety stock kept at donors, all on a page that works on a phone               |
-| Clean and maintainable code                     | Pure domain functions, strict type-checked lint with enforced complexity limits, and 54 tests with 99% coverage (see [Code quality](#code-quality))   |
+| Clean and maintainable code                     | Pure domain functions, strict type-checked lint with enforced complexity limits, and 62 tests with 99% coverage (see [Code quality](#code-quality))   |
 
 ## Approach and logic
 
@@ -97,15 +97,18 @@ Every rule is a pure function with unit tests ([units.test.ts](tests/units.test.
 
 What it may not do:
 
-- **It never moves stock.** Transfers are proposals for authorised personnel to approve ([render.ts](src/ui/render.ts)).
+- **It never moves stock.** Transfers are proposals for authorised personnel to approve ([tables.ts](src/ui/tables.ts)).
 - **It never invents numbers.** Every figure in an explanation comes from the forecast, batches and transfers it just computed ([explain.ts](src/domain/explain.ts)), so the same inputs always give the same answer.
 - **It never strips a donor.** Donors always keep their lead time + 14 days of their own demand ([redistribution.ts](src/domain/redistribution.ts)).
 - **It never sends stock that would expire in transit or unused.** The quantity is capped at what the receiver can consume before expiry ([redistribution.ts](src/domain/redistribution.ts)).
 
 ## Features
 
-- Network summary: stockouts predicted, transfers proposed, expiring units rescued, purchase orders.
-- Decision intelligence feed, critical first.
+- Product-style dashboard: sidebar navigation with a live count of pending transfers, and a top bar showing the data date.
+- Network at a glance: stockouts predicted, transfers proposed, share of expiring stock rescued, purchase orders. Each is compared with the baseline whenever a scenario slider moves.
+- Action queue: why each risk exists, who it affects and what to do, most urgent first.
+- Stock health: every medicine at every facility split by risk level.
+- Facility tiles: risk count, units in and out by transfer, and expiring units per site.
 - Stockout forecast matrix (medicine × facility).
 - Transfer proposals with batch, expiry, distance, transit days, cover gained, waste avoided and an Approve button.
 - Expiry risk table per batch.
@@ -145,7 +148,7 @@ npm run dev        # http://localhost:5173
   forecast.ts     expiry.ts   redistribution.ts  procurement.ts  explain.ts
   (cover, risk)   (FEFO waste) (transfers)       (orders)        (why + action)
                                 │
-                          ui/render.ts → ui/dom.ts (textContent only)
+        rollup.ts (risk mix, per-facility totals) → ui/render.ts + ui/tables.ts → ui/dom.ts (textContent only)
 ```
 
 | Path                                                 | Responsibility                                               |
@@ -160,7 +163,11 @@ npm run dev        # http://localhost:5173
 | [src/domain/explain.ts](src/domain/explain.ts)       | Plain-language explanations                                  |
 | [src/domain/analyze.ts](src/domain/analyze.ts)       | Pipeline orchestration                                       |
 | [src/data/sample.ts](src/data/sample.ts)             | Deterministic simulated network                              |
-| [src/ui/dom.ts](src/ui/dom.ts), [src/ui/render.ts](src/ui/render.ts) | Safe DOM helpers and rendering             |
+| [src/domain/rollup.ts](src/domain/rollup.ts)         | Risk mix and per-facility totals for the overview            |
+| [src/ui/dom.ts](src/ui/dom.ts)                       | Safe DOM helpers (textContent only, runtime-checked lookups) |
+| [src/ui/parts.ts](src/ui/parts.ts)                   | Shared pieces: status labels, dates, two-line cells          |
+| [src/ui/render.ts](src/ui/render.ts)                 | Overview: headline stats, action queue, stock health, facilities |
+| [src/ui/tables.ts](src/ui/tables.ts)                 | Data tables: forecast, transfers, expiry, purchase orders    |
 | [src/main.ts](src/main.ts)                           | Wiring: controls, approvals, re-render                       |
 | [tests/](tests)                                      | Unit, engine, UI + axe, contrast                             |
 
@@ -187,7 +194,7 @@ No runtime dependencies: the shipped bundle is only this repo's code.
 
 ## Security
 
-- **No XSS surface.** All rendering goes through `textContent` ([dom.ts](src/ui/dom.ts)). The code never uses `innerHTML`, `eval` or inline scripts or styles.
+- **No XSS surface.** All rendering goes through `textContent` ([dom.ts](src/ui/dom.ts)). The code never uses `innerHTML`, `eval` or inline scripts. The only dynamic styling is bar widths set through the CSSOM, which the CSP allows.
 - **Strict Content-Security-Policy** (`default-src 'self'`, `script-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`, `form-action 'none'`), plus `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, COOP and HSTS on both hosts ([vercel.json](vercel.json), [nginx.conf](nginx.conf)).
 - **No secrets, accounts or patient data.** The app makes no network calls after loading.
 - **Zero runtime dependencies.** `npm audit --omit=dev --audit-level=high` runs in CI.
@@ -207,24 +214,25 @@ See [SECURITY.md](SECURITY.md) for the threat model and known limitations.
 
 ## Efficiency
 
-- **Build output** (`npm run build`): JS 15.3 KB (5.8 KB gzip), CSS 3.1 KB (1.2 KB gzip), HTML 3.4 KB. CI fails if JS grows past 20 KB.
+- **Build output** (`npm run build`): JS 18.5 KB (6.9 KB gzip), CSS 8.9 KB (2.5 KB gzip). CI fails if JS grows past 20 KB.
 - **Content-hashed assets** cached `public, max-age=31536000, immutable`. HTML revalidates on every load.
 - **No framework, no runtime dependencies, no network calls** after load. The full analysis of 12 medicine-facility pairs re-runs synchronously on each slider move.
 - Small, bounded algorithms: the forecast is O(history), FEFO is O(batches · log batches), and matching is O(facilities² + batches) per medicine, with waste per facility worked out once before ranking.
 
 ## Testing
 
-**54 automated tests run on every push** (`npm test`):
+**62 automated tests run on every push** (`npm test`):
 
 | Suite                                          | Tests | What it proves                                                                                              |
 | ---------------------------------------------- | ----- | ----------------------------------------------------------------------------------------------------------- |
 | [engine.test.ts](tests/engine.test.ts)         | 12    | The challenge's example end to end with exact figures (4.1 days, 31 at risk, 21 sent); donor safety stock kept; transfers usable before expiry; distance limit; surge; explanations |
 | [units.test.ts](tests/units.test.ts)           | 12    | Every pure rule: smoothing, trend, cover, risk bands, FEFO actions, surplus, shortfall, transit, order-up-to |
-| [ui.test.ts](tests/ui.test.ts)                 | 5     | Dashboard renders all panels; approval works and is announced; sliders re-run the analysis; axe WCAG 2.2 AA |
-| [contrast.test.ts](tests/contrast.test.ts)     | 15    | Text contrast ≥ 4.5:1 for every colour pair; focus ring ≥ 3:1; no font under 12px                                                  |
+| [ui.test.ts](tests/ui.test.ts)                 | 5     | Dashboard renders all panels and facility tiles; pending-transfer count; baseline comparison after a scenario change; approval works and is announced; sliders re-run the analysis; axe WCAG 2.2 AA |
+| [contrast.test.ts](tests/contrast.test.ts)     | 17    | Text contrast ≥ 4.5:1 for every colour pair; focus ring ≥ 3:1; no font under 12px                                                  |
+| [rollup.test.ts](tests/rollup.test.ts)         | 6     | Risk mix covers every pair; transfers balance in and out; facility totals; date and name formatting       |
 | [rules.test.ts](tests/rules.test.ts)           | 10    | Strict dates; expired stock excluded; no batch promised twice; id-safe names; every explanation branch      |
 
-**Coverage** (`npm run test:coverage`): 99.2% of statements and lines, 100% of functions, 92% of branches. CI fails below 99 / 100 / 90.
+**Coverage** (`npm run test:coverage`): 99.3% of statements and lines, 100% of functions, 92% of branches. CI fails below 99 / 100 / 90.
 
 CI ([ci.yml](.github/workflows/ci.yml)) runs format, lint, types, tests with coverage, the production build, the dependency audit and the bundle budget.
 

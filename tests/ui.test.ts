@@ -25,6 +25,9 @@ describe('dashboard', () => {
     expect(rows('purchases').length).toBeGreaterThan(0);
     expect(document.querySelectorAll('#insights li').length).toBeGreaterThan(0);
     expect(document.querySelectorAll('#kpis .kpi')).toHaveLength(4);
+    expect(document.querySelectorAll('#facilities .facility')).toHaveLength(3);
+    expect(document.querySelectorAll('#health-legend li')).toHaveLength(4);
+    expect(document.getElementById('nav-transfers')?.textContent).toBe(String(rows('transfers').length));
   });
 
   it('approving a transfer marks it approved and announces it', () => {
@@ -41,6 +44,8 @@ describe('dashboard', () => {
     surge.dispatchEvent(new Event('input'));
     expect(document.getElementById('surge-out')?.textContent).toBe('2.5×');
     expect(document.getElementById('kpis')?.textContent).not.toBe(before);
+    expect(document.getElementById('kpis')?.textContent).toContain('vs baseline');
+    expect(document.getElementById('baseline-note')?.textContent).toContain('Scenario applied');
   });
 
   it('distance and speed sliders update their labels', () => {

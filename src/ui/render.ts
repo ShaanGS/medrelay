@@ -1,168 +1,143 @@
+/** Overview widgets: headline stats, action queue, stock health and facility tiles. */
 import type { Summary } from '../domain/analyze';
 import type { Names } from '../domain/inventory';
-import type { Analysis, ExpiryRisk, RiskLevel, Scenario, TransferProposal } from '../domain/types';
-import { byId, el, fillTable } from './dom';
+import type { FacilityRollup, RiskMix } from '../domain/rollup';
+import type { Analysis, RiskLevel } from '../domain/types';
+import { byId, el } from './dom';
+import { RISK_LABEL, splitName, status } from './parts';
 
-const RISK_LABEL: Record<RiskLevel, string> = {
-  critical: 'Critical',
-  high: 'High',
-  moderate: 'Watch',
-  ok: 'OK',
-};
+/** Draw order for the stock-health bar and legend: most urgent first. */
+const RISK_ORDER: readonly RiskLevel[] = ['critical', 'high', 'moderate', 'ok'];
 
-/** A coloured risk pill; the text, not the colour, carries the meaning. */
-function badge(risk: RiskLevel, text?: string): HTMLElement {
-  return el('span', text ?? RISK_LABEL[risk], `badge ${risk}`);
+/** A change against the baseline scenario; `higherIsWorse` decides its colour. */
+function delta(now: number, base: number | undefined, higherIsWorse: boolean): HTMLElement | null {
+  if (base === undefined || now === base) return null;
+  const diff = now - base;
+  const worse = diff > 0 === higherIsWorse;
+  return el('span', `${diff > 0 ? '+' : ''}${diff} vs baseline`, `delta ${worse ? 'worse' : 'better'}`);
 }
 
-/** How each expiry action is shown: its severity colour and its label. */
-const ACTION_BADGE: Record<ExpiryRisk['action'], { readonly risk: RiskLevel; readonly label: string }> = {
-  redistribute: { risk: 'high', label: 'Redistribute' },
-  expired: { risk: 'high', label: 'Expired' },
-  'use-first': { risk: 'moderate', label: 'Use first' },
-};
-
-function days(n: number): string {
-  return Number.isFinite(n) ? `${n.toFixed(1)} d` : '—';
+function kpiCard(label: string, value: string, sub: string, extra: HTMLElement | null): HTMLElement {
+  const card = el('div', undefined, 'kpi');
+  const row = el('div', undefined, 'kpi-row');
+  row.append(el('span', value, 'kpi-v'));
+  if (extra) row.append(extra);
+  card.append(el('span', label, 'kpi-l'), row, el('span', sub, 'kpi-sub'));
+  return card;
 }
 
-/** Network headline numbers, plus a one-line summary for screen readers. */
-export function renderKpis(s: Summary): void {
-  const items: readonly (readonly [string, string])[] = [
-    [String(s.stockoutsPredicted), 'stockouts predicted'],
-    [String(s.transfersProposed), 'transfers proposed'],
-    [`${s.expiringUnitsRescued}/${s.expiringUnits}`, 'expiring units rescued'],
-    [String(s.purchaseOrders), 'purchase orders'],
-  ];
-  byId('kpis', HTMLElement).replaceChildren(
-    ...items.map(([value, label]) => {
-      const card = el('div', undefined, 'kpi');
-      card.append(el('span', value, 'kpi-v'), el('span', label, 'kpi-l'));
-      return card;
-    }),
+function meter(share: number): HTMLElement {
+  const track = el('div', undefined, 'meter');
+  const fill = el('span');
+  fill.style.width = `${Math.round(share * 100)}%`;
+  track.append(fill);
+  return track;
+}
+
+/** Headline numbers, each compared with the baseline when a scenario slider has moved. */
+export function renderKpis(s: Summary, base?: Summary): void {
+  const rescuedShare = s.expiringUnits > 0 ? s.expiringUnitsRescued / s.expiringUnits : 1;
+  const rescued = kpiCard(
+    'Expiring stock rescued',
+    `${Math.round(rescuedShare * 100)}%`,
+    `${s.expiringUnitsRescued} of ${s.expiringUnits} units moved before expiry`,
+    null,
   );
-  byId('summary', HTMLElement).textContent = items.map(([value, label]) => `${value} ${label}`).join(', ');
+  rescued.append(meter(rescuedShare));
+  byId('kpis', HTMLElement).replaceChildren(
+    kpiCard(
+      'Stockouts predicted',
+      String(s.stockoutsPredicted),
+      'Critical or high risk',
+      delta(s.stockoutsPredicted, base?.stockoutsPredicted, true),
+    ),
+    kpiCard(
+      'Transfers proposed',
+      String(s.transfersProposed),
+      'Awaiting approval',
+      delta(s.transfersProposed, base?.transfersProposed, false),
+    ),
+    rescued,
+    kpiCard(
+      'Purchase orders',
+      String(s.purchaseOrders),
+      'Where no facility can spare stock',
+      delta(s.purchaseOrders, base?.purchaseOrders, true),
+    ),
+  );
+  byId('baseline-note', HTMLElement).textContent = base
+    ? 'Scenario applied. Changes are shown against the baseline.'
+    : 'Baseline scenario';
+  byId('summary', HTMLElement).textContent =
+    `${s.stockoutsPredicted} stockouts predicted, ${s.transfersProposed} transfers proposed, ` +
+    `${s.expiringUnitsRescued} of ${s.expiringUnits} expiring units rescued, ${s.purchaseOrders} purchase orders`;
 }
 
-/** The decision feed: why, who, and the recommended action, most severe first. */
+/** The action queue: why each risk exists, who it affects and what to do, most urgent first. */
 export function renderInsights(a: Analysis, names: Names): void {
   byId('insights', HTMLOListElement).replaceChildren(
     ...a.insights.map((i) => {
-      const li = el('li', undefined, `insight ${i.severity}`);
-      const head = el('p', undefined, 'insight-head');
-      head.append(
-        badge(i.severity),
-        el('strong', ` ${names.medicine(i.medicineId)} · ${names.facility(i.facilityId)}`),
+      const li = el('li');
+      li.append(
+        status(i.severity),
+        el(
+          'p',
+          `${names.medicine(i.medicineId)} · ${splitName(names.facility(i.facilityId)).name}`,
+          'queue-title',
+        ),
+        el('p', i.why, 'queue-why'),
+        el('p', `Recommended: ${i.action}`, 'queue-action'),
       );
-      li.append(head, el('p', i.why), el('p', `Recommended: ${i.action}`, 'action'));
       return li;
     }),
   );
 }
 
-/** Medicine × facility matrix of days of cover. */
-export function renderForecast(scenario: Scenario, a: Analysis, names: Names): void {
-  fillTable(
-    byId('forecast', HTMLTableElement),
-    'Days of stock left per medicine and facility',
-    ['Medicine', ...scenario.facilities.map((f) => f.name)],
-    scenario.medicines.map((m) => [
-      names.medicine(m.id),
-      ...scenario.facilities.map((fac) => {
-        const f = a.forecasts.find((x) => x.medicineId === m.id && x.facilityId === fac.id);
-        if (!f) return '—';
-        const out = f.stockoutDate ? ` · out ${f.stockoutDate}` : '';
-        const cell = el('span', undefined, 'cell');
-        cell.append(
-          badge(f.risk, days(f.daysOfCover)),
-          el('small', ` ${f.onHand} on hand · ${f.dailyDemand.toFixed(1)}/day${out}`),
-        );
-        return cell;
-      }),
-    ]),
+/** One bar split by risk level, with a legend that carries the numbers in text. */
+export function renderHealth(mix: RiskMix): void {
+  const total = RISK_ORDER.reduce((sum, r) => sum + mix[r], 0);
+  byId('health-bar', HTMLElement).replaceChildren(
+    ...RISK_ORDER.filter((r) => mix[r] > 0).map((r) => {
+      const segment = el('span', undefined, `fill-${r}`);
+      segment.style.flexGrow = String(mix[r]);
+      return segment;
+    }),
+  );
+  byId('health-legend', HTMLUListElement).replaceChildren(
+    ...RISK_ORDER.map((r) => {
+      const li = el('li');
+      const share = total > 0 ? Math.round((mix[r] / total) * 100) : 0;
+      li.append(el('span', undefined, `swatch fill-${r}`), el('span', RISK_LABEL[r]));
+      li.append(el('strong', String(mix[r])), el('span', `${share}%`, 'share'));
+      return li;
+    }),
   );
 }
 
-function approveButton(t: TransferProposal, done: boolean, names: Names, onApprove: () => void): HTMLElement {
-  const btn = el('button', done ? 'Approved' : 'Approve', done ? 'btn done' : 'btn');
-  btn.type = 'button';
-  btn.disabled = done;
-  btn.setAttribute(
-    'aria-label',
-    `Approve transfer of ${t.quantity} units of ${names.medicine(t.medicineId)} ` +
-      `from ${names.facility(t.fromFacilityId)} to ${names.facility(t.toFacilityId)}`,
-  );
-  btn.addEventListener('click', onApprove);
-  return btn;
+function facilityStat(label: string, value: string): HTMLElement {
+  const item = el('div');
+  item.append(el('dt', label), el('dd', value));
+  return item;
 }
 
-/** Transfer proposals, each waiting for a human to approve it. */
-export function renderTransfers(
-  a: Analysis,
-  names: Names,
-  approved: ReadonlySet<string>,
-  onApprove: (t: TransferProposal) => void,
-): void {
-  fillTable(
-    byId('transfers', HTMLTableElement),
-    'Transfer proposals awaiting approval',
-    [
-      'Medicine',
-      'From',
-      'To',
-      'Units',
-      'Batch (expiry)',
-      'Distance',
-      'Cover gained',
-      'Waste avoided',
-      'Decision',
-    ],
-    a.transfers.map((t) => [
-      names.medicine(t.medicineId),
-      names.facility(t.fromFacilityId),
-      names.facility(t.toFacilityId),
-      String(t.quantity),
-      `${t.batchId} (${t.batchExpiry})`,
-      `${t.distanceKm} km · ${t.transitDays} d`,
-      `+${t.coverGainedDays.toFixed(0)} d`,
-      String(t.wasteAvoided),
-      approveButton(t, approved.has(t.id), names, () => {
-        onApprove(t);
-      }),
-    ]),
-  );
-}
-
-/** Batches that will expire unused or should be dispensed first. */
-export function renderExpiry(a: Analysis, names: Names): void {
-  fillTable(
-    byId('expiry', HTMLTableElement),
-    'Batches at risk of expiring',
-    ['Medicine', 'Facility', 'Batch', 'Expires', 'Units', 'Units at risk', 'Action'],
-    a.expiryRisks.map((r) => [
-      names.medicine(r.medicineId),
-      names.facility(r.facilityId),
-      r.batchId,
-      `${r.expiry} (${r.daysToExpiry} d)`,
-      String(r.quantity),
-      String(r.unitsAtRisk),
-      badge(ACTION_BADGE[r.action].risk, ACTION_BADGE[r.action].label),
-    ]),
-  );
-}
-
-/** Purchase orders for what transfers can't cover. */
-export function renderPurchases(a: Analysis, names: Names): void {
-  fillTable(
-    byId('purchases', HTMLTableElement),
-    'Purchase recommendations',
-    ['Medicine', 'Facility', 'Order units', 'Order by', 'Why'],
-    a.purchases.map((p) => [
-      names.medicine(p.medicineId),
-      names.facility(p.facilityId),
-      String(p.quantity),
-      p.orderBy,
-      p.reason,
-    ]),
+/** A tile per facility: its risk, and the stock moving in and out of it. */
+export function renderFacilities(rollups: readonly FacilityRollup[], names: Names): void {
+  byId('facilities', HTMLUListElement).replaceChildren(
+    ...rollups.map((r) => {
+      const { name, type } = splitName(names.facility(r.facilityId));
+      const head = el('div', undefined, 'facility-head');
+      const title = el('div');
+      title.append(el('p', name, 'facility-name'), el('p', type, 'facility-type'));
+      head.append(title, r.atRisk > 0 ? status('high', `${r.atRisk} at risk`) : status('ok', 'Stable'));
+      const stats = el('dl', undefined, 'facility-stats');
+      stats.append(
+        facilityStat('Units in', String(r.unitsIn)),
+        facilityStat('Units out', String(r.unitsOut)),
+        facilityStat('Expiring', String(r.expiringUnits)),
+      );
+      const tile = el('li', undefined, 'facility');
+      tile.append(head, stats);
+      return tile;
+    }),
   );
 }

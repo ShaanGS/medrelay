@@ -3,17 +3,15 @@ import { analyze, DEFAULT_SETTINGS, summarize } from './domain/analyze';
 import { makeNames } from './domain/inventory';
 import type { Settings, TransferProposal } from './domain/types';
 import { byId } from './ui/dom';
-import {
-  renderExpiry,
-  renderForecast,
-  renderInsights,
-  renderKpis,
-  renderPurchases,
-  renderTransfers,
-} from './ui/render';
+import { formatDate } from './ui/parts';
+import { facilityRollups, riskMix } from './domain/rollup';
+import { renderFacilities, renderHealth, renderInsights, renderKpis } from './ui/render';
+import { renderExpiry, renderForecast, renderPurchases, renderTransfers } from './ui/tables';
 
 const names = makeNames(sampleScenario);
 const approved = new Set<string>();
+/** The plan with default assumptions, so a moved slider can show what changed. */
+const baseline = summarize(analyze(sampleScenario, DEFAULT_SETTINGS));
 let settings: Settings = DEFAULT_SETTINGS;
 
 /** Wires a range input to a setting; non-numeric input is ignored rather than fed to the engine. */
@@ -44,9 +42,14 @@ function approve(t: TransferProposal): void {
 /** Re-runs the full analysis and redraws every panel. */
 function update(): void {
   const analysis = analyze(sampleScenario, settings);
-  renderKpis(summarize(analysis));
+  const isBaseline = (Object.keys(settings) as (keyof Settings)[]).every(
+    (k) => settings[k] === DEFAULT_SETTINGS[k],
+  );
+  renderKpis(summarize(analysis), isBaseline ? undefined : baseline);
   renderInsights(analysis, names);
-  renderForecast(sampleScenario, analysis, names);
+  renderHealth(riskMix(analysis));
+  renderFacilities(facilityRollups(sampleScenario, analysis), names);
+  renderForecast(sampleScenario, analysis);
   renderTransfers(analysis, names, approved, approve);
   renderExpiry(analysis, names);
   renderPurchases(analysis, names);
@@ -54,7 +57,7 @@ function update(): void {
 
 const today = byId('today', HTMLTimeElement);
 today.dateTime = sampleScenario.today;
-today.textContent = sampleScenario.today;
+today.textContent = formatDate(sampleScenario.today);
 slider(
   'surge',
   (v) => `${v.toFixed(1)}×`,
