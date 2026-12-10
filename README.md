@@ -3,7 +3,7 @@
 [![CI](https://github.com/ShaanGS/medrelay/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ShaanGS/medrelay/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**[Open the live dashboard](https://medrelay.vercel.app)**
+**[Open the live dashboard](https://medrelay-inky.vercel.app)**
 
 MedRelay is a medicine supply intelligence platform for a network of healthcare facilities. It predicts which essential medicines will run out where and when, finds stock that will expire unused at another facility, and proposes a transfer between them before a patient is turned away. Anything a transfer can't cover becomes a purchase order. Every recommendation comes with a plain-language reason, and nothing moves until an authorised pharmacist approves it.
 
