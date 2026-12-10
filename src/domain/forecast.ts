@@ -1,14 +1,17 @@
 import { addDays } from './dates';
+import { onHand } from './inventory';
 import type { Forecast, RiskLevel, Settings, StockRecord } from './types';
 
 /** Recent days count more: demand shifts (outbreaks, seasons) show up fast. */
 const SMOOTHING_ALPHA = 0.3;
 /** Forecasts beyond this many days are too uncertain to date a stockout. */
 export const HORIZON_DAYS = 60;
-
-export function onHand(record: StockRecord): number {
-  return record.batches.reduce((sum, b) => sum + b.quantity, 0);
-}
+/** The day-by-day simulation stops here; anything longer is reported as unlimited cover. */
+const SIMULATION_LIMIT_DAYS = HORIZON_DAYS * 2;
+/** Extra days past the lead time inside which a medicine is high risk: a transfer is still needed soon. */
+export const HIGH_RISK_MARGIN_DAYS = 7;
+/** Extra days past the lead time inside which a medicine is watched. */
+export const WATCH_MARGIN_DAYS = 21;
 
 /** Exponentially smoothed level of a series. Empty series → 0. */
 export function smoothedLevel(series: readonly number[], alpha = SMOOTHING_ALPHA): number {
@@ -40,7 +43,7 @@ export function linearTrend(series: readonly number[]): number {
 export function daysUntilEmpty(stock: number, demand: number, trend: number): number {
   if (stock <= 0) return 0;
   let remaining = stock;
-  for (let day = 0; day < HORIZON_DAYS * 2; day++) {
+  for (let day = 0; day < SIMULATION_LIMIT_DAYS; day++) {
     const used = Math.max(0, demand + trend * day);
     if (used >= remaining) return day + remaining / used;
     remaining -= used;
@@ -48,21 +51,25 @@ export function daysUntilEmpty(stock: number, demand: number, trend: number): nu
   return Infinity;
 }
 
-/** Risk thresholds are compared with the medicine's own resupply lead time. */
+/**
+ * Risk is judged against the medicine's own resupply lead time:
+ * critical when a new order can't arrive before stock runs out.
+ */
 export function classifyRisk(daysOfCover: number, leadTimeDays: number): RiskLevel {
-  if (daysOfCover <= Math.min(leadTimeDays, 7)) return 'critical';
-  if (daysOfCover <= leadTimeDays + 7) return 'high';
-  if (daysOfCover <= leadTimeDays + 21) return 'moderate';
+  if (daysOfCover <= leadTimeDays) return 'critical';
+  if (daysOfCover <= leadTimeDays + HIGH_RISK_MARGIN_DAYS) return 'high';
+  if (daysOfCover <= leadTimeDays + WATCH_MARGIN_DAYS) return 'moderate';
   return 'ok';
 }
 
+/** Forecasts one medicine at one facility: demand, trend, days of cover, stockout date and risk. */
 export function forecastRecord(
   record: StockRecord,
   leadTimeDays: number,
   today: string,
   settings: Pick<Settings, 'demandMultiplier'>,
 ): Forecast {
-  const stock = onHand(record);
+  const stock = onHand(record, today);
   const dailyDemand = smoothedLevel(record.dailyConsumption) * settings.demandMultiplier;
   const trendPerDay = linearTrend(record.dailyConsumption) * settings.demandMultiplier;
   const daysOfCover = daysUntilEmpty(stock, dailyDemand, trendPerDay);

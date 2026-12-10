@@ -3,6 +3,7 @@
  * so no data value can ever be interpreted as markup (no XSS surface).
  */
 
+/** Creates an element with optional text (set as textContent) and class. */
 export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   text?: string,
@@ -14,6 +15,7 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+/** Gets an element by id; throws if the page markup is missing it. */
 export function byId<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
   if (!node) throw new Error(`Missing element #${id}`);

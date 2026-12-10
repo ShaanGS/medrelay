@@ -65,7 +65,7 @@ export interface ExpiryRisk {
   readonly quantity: number;
   /** Units forecast to still be on the shelf when the batch expires. */
   readonly unitsAtRisk: number;
-  readonly action: 'redistribute' | 'use-first' | 'monitor' | 'expired';
+  readonly action: 'redistribute' | 'use-first' | 'expired';
 }
 
 export interface TransferProposal {

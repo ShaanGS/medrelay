@@ -1,8 +1,9 @@
 import { daysBetween } from './dates';
+import { byExpiry } from './inventory';
 import type { ExpiryRisk, Forecast, StockRecord } from './types';
 
 /** Batches expiring within this window get attention even when they will be used up. */
-const WATCH_WINDOW_DAYS = 30;
+export const WATCH_WINDOW_DAYS = 30;
 
 /**
  * Walks batches first-expiry-first-out (FEFO), the dispensing rule pharmacies follow,
@@ -13,16 +14,15 @@ export function expiryRisks(
   forecast: Pick<Forecast, 'dailyDemand'>,
   today: string,
 ): ExpiryRisk[] {
-  const sorted = [...record.batches].sort((a, b) => a.expiry.localeCompare(b.expiry));
   let daysConsumedBefore = 0;
   const risks: ExpiryRisk[] = [];
-  for (const batch of sorted) {
+  for (const batch of [...record.batches].sort(byExpiry)) {
     const daysToExpiry = daysBetween(today, batch.expiry);
     const usableDays = Math.max(0, daysToExpiry - daysConsumedBefore);
     const usedBeforeExpiry = Math.min(batch.quantity, usableDays * forecast.dailyDemand);
     const unitsAtRisk = Math.round(batch.quantity - usedBeforeExpiry);
     const daysToUse = forecast.dailyDemand > 0 ? batch.quantity / forecast.dailyDemand : Infinity;
-    daysConsumedBefore += Math.min(daysToUse, Math.max(usableDays, 0));
+    daysConsumedBefore += Math.min(daysToUse, usableDays);
     const action = pickAction(daysToExpiry, unitsAtRisk);
     if (action !== null) {
       risks.push({
@@ -40,6 +40,7 @@ export function expiryRisks(
   return risks;
 }
 
+/** The inventory action for one batch, or null when it needs none. */
 export function pickAction(daysToExpiry: number, unitsAtRisk: number): ExpiryRisk['action'] | null {
   if (daysToExpiry <= 0) return 'expired';
   if (unitsAtRisk > 0) return 'redistribute';

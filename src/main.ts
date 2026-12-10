@@ -1,17 +1,28 @@
 import { sampleScenario } from './data/sample';
 import { analyze, DEFAULT_SETTINGS } from './domain/analyze';
+import { makeNames } from './domain/inventory';
 import type { Settings, TransferProposal } from './domain/types';
 import { byId } from './ui/dom';
-import { renderAll } from './ui/render';
+import {
+  renderExpiry,
+  renderForecast,
+  renderInsights,
+  renderKpis,
+  renderPurchases,
+  renderTransfers,
+} from './ui/render';
 
+const names = makeNames(sampleScenario);
 const approved = new Set<string>();
 let settings: Settings = DEFAULT_SETTINGS;
 
+/** Wires a range input to a setting; non-numeric input is ignored rather than fed to the engine. */
 function slider(id: string, format: (v: number) => string, apply: (v: number) => Settings): void {
   const input = byId<HTMLInputElement>(id);
   const out = byId<HTMLOutputElement>(`${id}-out`);
   input.addEventListener('input', () => {
     const value = Number(input.value);
+    if (!Number.isFinite(value)) return;
     out.textContent = format(value);
     settings = apply(value);
     update();
@@ -21,13 +32,21 @@ function slider(id: string, format: (v: number) => string, apply: (v: number) =>
 function approve(t: TransferProposal): void {
   approved.add(t.id);
   byId('approved').textContent =
-    `Transfer approved: ${t.quantity} units, batch ${t.batchId}, ${t.fromFacilityId} → ${t.toFacilityId}. ` +
+    `Transfer approved: ${t.quantity} units, batch ${t.batchId}, ` +
+    `${names.facility(t.fromFacilityId)} → ${names.facility(t.toFacilityId)}. ` +
     'A dispatch note is ready for the logistics team.';
   update();
 }
 
+/** Re-runs the full analysis and redraws every panel. */
 function update(): void {
-  renderAll(sampleScenario, analyze(sampleScenario, settings), approved, approve);
+  const analysis = analyze(sampleScenario, settings);
+  renderKpis(analysis);
+  renderInsights(analysis, names);
+  renderForecast(sampleScenario, analysis, names);
+  renderTransfers(analysis, names, approved, approve);
+  renderExpiry(analysis, names);
+  renderPurchases(analysis, names);
 }
 
 byId('today').textContent = sampleScenario.today;

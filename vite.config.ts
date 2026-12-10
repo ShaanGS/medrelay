@@ -8,7 +8,7 @@ export default defineConfig({
       provider: 'v8',
       include: ['src/**/*.ts'],
       exclude: ['src/domain/types.ts', 'src/vite-env.d.ts'],
-      thresholds: { lines: 98, functions: 100, branches: 85, statements: 98 },
+      thresholds: { lines: 99, functions: 100, branches: 90, statements: 99 },
     },
   },
 });

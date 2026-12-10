@@ -36,7 +36,7 @@ The challenge: _"Build an AI-powered medicine supply intelligence platform that 
 | "digital inventory records, historical consumption data, medicine expiry information and simulated supply-chain data" | Batches with expiry dates, 28 days of daily consumption, inter-facility distances and supplier lead times                                                | [sample.ts](src/data/sample.ts), [types.ts](src/domain/types.ts)                              |
 | "prevent medicine shortages before they happen rather than reacting after stock runs out"                  | Risk is judged against the supplier lead time, so a medicine is flagged while an order or transfer can still arrive                                              | [forecast.ts](src/domain/forecast.ts) `classifyRisk`                                          |
 | **1. Predictive Stockout Intelligence**: "predict which medicines are likely to run out and when"          | Days of cover, a stockout date and a risk badge for every medicine × facility                                                                                    | [forecast.ts](src/domain/forecast.ts), forecast table in [render.ts](src/ui/render.ts)         |
-| **2. Medicine Expiry Intelligence**: "recommend inventory actions to minimise avoidable wastage"           | FEFO walk per batch: `redistribute`, `use-first`, `monitor` or `expired`, plus units at risk                                                                      | [expiry.ts](src/domain/expiry.ts)                                                             |
+| **2. Medicine Expiry Intelligence**: "recommend inventory actions to minimise avoidable wastage"           | FEFO walk per batch: `redistribute`, `use-first` or `expired`, plus units at risk                                                                      | [expiry.ts](src/domain/expiry.ts)                                                             |
 | **3. Smart Resource Redistribution**: "considering expiry dates and transportation constraints"            | Each transfer must be usable before expiry after transit; a maximum distance and a delivery speed are enforced                                                    | [redistribution.ts](src/domain/redistribution.ts)                                             |
 | **4. Intelligent Procurement Planning**: "consumption trends, available stock, expected demand and replenishment lead times" | Order-up-to = demand × (lead time + 30-day review + safety days), after incoming and outgoing transfers; "order by" = last day an order still lands | [procurement.ts](src/domain/procurement.ts)                                                   |
 | **5. AI Decision Intelligence**: "why a shortage may occur, which facilities are affected and which supply-chain action could reduce the risk" | A generated explanation per risk, with the recommended action, sorted by severity                                                  | [explain.ts](src/domain/explain.ts)                                                           |
@@ -60,8 +60,8 @@ MedRelay decides from each facility's own context: its consumption history, its 
 
 | When…                                                         | MedRelay decides to…                                                                   | Decided in                                                         |
 | ------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Days of cover ≤ the lead time (max 7 days)                     | Mark it **critical**: a purchase order alone arrives too late                          | [forecast.ts](src/domain/forecast.ts) `classifyRisk`               |
-| Days of cover ≤ lead time + 7                                  | Mark it **high** and look for a transfer                                                | [forecast.ts](src/domain/forecast.ts) `classifyRisk`               |
+| Days of cover ≤ the supplier lead time                          | Mark it **critical**: a purchase order alone arrives too late                          | [forecast.ts](src/domain/forecast.ts) `classifyRisk`               |
+| Days of cover ≤ lead time + 7 (`HIGH_RISK_MARGIN_DAYS`)        | Mark it **high** and look for a transfer                                                | [forecast.ts](src/domain/forecast.ts) `classifyRisk`               |
 | Consumption is trending up                                     | Shorten the predicted cover, simulating rising use day by day                          | [forecast.ts](src/domain/forecast.ts) `daysUntilEmpty`             |
 | A batch won't be used up before it expires (FEFO)              | Flag `redistribute` with the exact units at risk                                       | [expiry.ts](src/domain/expiry.ts) `expiryRisks`                    |
 | A batch expires within 30 days but will be used                | Flag `use-first`                                                                        | [expiry.ts](src/domain/expiry.ts) `pickAction`                     |
@@ -73,7 +73,7 @@ MedRelay decides from each facility's own context: its consumption history, its 
 | No facility has surplus (Medicine W in the demo)               | Fall back to purchase orders and say so                                                | [analyze.ts](src/domain/analyze.ts), [explain.ts](src/domain/explain.ts) |
 | A demand surge is simulated                                    | Re-run everything with scaled demand                                                    | [main.ts](src/main.ts)                                             |
 
-Every rule is a pure function with unit tests ([units.test.ts](tests/units.test.ts)). Whole-network decisions are tested end to end ([engine.test.ts](tests/engine.test.ts)).
+Every rule is a pure function with unit tests ([units.test.ts](tests/units.test.ts), [rules.test.ts](tests/rules.test.ts)). Whole-network decisions are tested end to end ([engine.test.ts](tests/engine.test.ts)).
 
 ## Where the AI is, and what it is not allowed to do
 
@@ -142,7 +142,8 @@ npm run dev        # http://localhost:5173
 | Path                                                 | Responsibility                                               |
 | ---------------------------------------------------- | ------------------------------------------------------------ |
 | [src/domain/types.ts](src/domain/types.ts)           | Read-only domain types                                       |
-| [src/domain/dates.ts](src/domain/dates.ts)           | UTC calendar-date arithmetic                                 |
+| [src/domain/dates.ts](src/domain/dates.ts)           | UTC calendar-date arithmetic, strict ISO parsing             |
+| [src/domain/inventory.ts](src/domain/inventory.ts)   | Shared rules: usable stock, FEFO order, risk check, names    |
 | [src/domain/forecast.ts](src/domain/forecast.ts)     | Demand forecast, days of cover, risk                         |
 | [src/domain/expiry.ts](src/domain/expiry.ts)         | FEFO expiry risk                                             |
 | [src/domain/redistribution.ts](src/domain/redistribution.ts) | Surplus, shortfall and transfer matching             |
@@ -168,8 +169,10 @@ No runtime dependencies: the shipped bundle is only this repo's code.
 - **Zero** `any`, `@ts-ignore`, `@ts-expect-error`, `eslint-disable`, `TODO` or `FIXME` in `src/` and `tests/` (check with `grep -rnE ": any|as any|@ts-ignore|eslint-disable|TODO" src tests`).
 - **ESLint `strict` with `--max-warnings 0`** and Prettier at pinned versions. Both run first in CI.
 - **One-way layers:** `domain/` is pure functions with no DOM access. `ui/` only renders. `main.ts` wires them together.
-- **Small files:** the largest source file is 152 lines ([render.ts](src/ui/render.ts)), and each domain module does one job.
-- **Read-only types** for every domain object. Decision constants (`SMOOTHING_ALPHA`, `BUFFER_DAYS`, `REVIEW_PERIOD_DAYS`, `WATCH_WINDOW_DAYS`, safety days) sit next to a comment explaining the reason.
+- **Small files and functions:** the largest source file is 166 lines ([redistribution.ts](src/domain/redistribution.ts)). The matcher is split into named steps (`openLedger`, `rankDonors`, `takeFromBatch`), and rendering into one function per panel.
+- **Written once:** shared rules (`isAtRisk`, `byExpiry`, `onHand`, `sumQuantity`, `makeNames`) live in [inventory.ts](src/domain/inventory.ts) and are reused everywhere. Every exported function has a JSDoc comment.
+- **Fails loudly on bad data:** malformed dates throw a `RangeError` ([dates.ts](src/domain/dates.ts)). Expired batches never count as stock. A donor batch is never promised to two receivers.
+- **Read-only types** for every domain object. Decision constants (`SMOOTHING_ALPHA`, `HIGH_RISK_MARGIN_DAYS`, `WATCH_MARGIN_DAYS`, `BUFFER_DAYS`, `REVIEW_PERIOD_DAYS`, `WATCH_WINDOW_DAYS`, `ESSENTIAL_SAFETY_DAYS`, `TREND_NOISE`) sit next to a comment explaining the reason.
 - **Deterministic:** no `Math.random` and no `Date.now()` in the engine, so the same input always gives the same output.
 
 ## Security
@@ -178,7 +181,7 @@ No runtime dependencies: the shipped bundle is only this repo's code.
 - **Strict Content-Security-Policy** (`default-src 'self'`, `script-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`, `form-action 'none'`), plus `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, COOP and HSTS on both hosts ([vercel.json](vercel.json), [nginx.conf](nginx.conf)).
 - **No secrets, accounts or patient data.** The app makes no network calls after loading.
 - **Zero runtime dependencies.** `npm audit --omit=dev --audit-level=high` runs in CI.
-- **Least-privilege CI** (`permissions: contents: read`). The container runs nginx with `server_tokens off`.
+- **Least-privilege CI** (`permissions: contents: read`). The container runs as a non-root user (`nginx-unprivileged`) with `server_tokens off`, and one shared [security-headers.conf](security-headers.conf) is included in every nginx location.
 - **Human in the loop:** no transfer happens without explicit approval.
 
 See [SECURITY.md](SECURITY.md) for the threat model and known limitations.
@@ -188,28 +191,29 @@ See [SECURITY.md](SECURITY.md) for the threat model and known limitations.
 - **axe-core WCAG 2.2 AA + best-practice scan** of the fully rendered dashboard in CI, with zero violations ([ui.test.ts](tests/ui.test.ts)).
 - **Colour contrast checked numerically** (≥ 4.5:1) for every text/background pair ([contrast.test.ts](tests/contrast.test.ts)), because jsdom can't measure contrast.
 - Font sizes in `rem` with nothing under 12px (also tested). `lang="en"`, a skip link, landmark sections with headings, table captions and `scope="col"` headers.
-- `aria-live` regions for the decision feed and approval status. Labelled sliders with `<output>`. Descriptive `aria-label` on each Approve button.
+- A one-line `role="status"` summary announces changes without re-reading the whole feed on every slider move, and approvals are announced in their own status region. Labelled sliders with `<output>`. Descriptive `aria-label` on each Approve button.
 - 44px minimum touch targets, a visible focus ring, `prefers-reduced-motion` respected, and a responsive layout down to phone width.
 
 ## Efficiency
 
-- **Build output** (`npm run build`): JS 13.5 KB (5.2 KB gzip), CSS 3.1 KB (1.2 KB gzip), HTML 3.4 KB. CI fails if JS grows past 20 KB.
+- **Build output** (`npm run build`): JS 14.5 KB (5.5 KB gzip), CSS 3.1 KB (1.2 KB gzip), HTML 3.4 KB. CI fails if JS grows past 20 KB.
 - **Content-hashed assets** cached `public, max-age=31536000, immutable`. HTML revalidates on every load.
 - **No framework, no runtime dependencies, no network calls** after load. The full analysis of 12 medicine-facility pairs re-runs synchronously on each slider move.
-- Linear-time algorithms: the forecast is O(history), FEFO is O(batches · log batches), and matching is O(facilities²) per medicine.
+- Small, bounded algorithms: the forecast is O(history), FEFO is O(batches · log batches), and matching is O(facilities² + batches) per medicine, with waste per facility worked out once before ranking.
 
 ## Testing
 
-**40 automated tests run on every push** (`npm test`):
+**50 automated tests run on every push** (`npm test`):
 
 | Suite                                          | Tests | What it proves                                                                                              |
 | ---------------------------------------------- | ----- | ----------------------------------------------------------------------------------------------------------- |
-| [engine.test.ts](tests/engine.test.ts)         | 12    | The challenge's example end to end; donor safety stock kept; transfers usable before expiry; distance limit; surge; explanations |
+| [engine.test.ts](tests/engine.test.ts)         | 12    | The challenge's example end to end with exact figures (4.1 days, 31 at risk, 21 sent); donor safety stock kept; transfers usable before expiry; distance limit; surge; explanations |
 | [units.test.ts](tests/units.test.ts)           | 12    | Every pure rule: smoothing, trend, cover, risk bands, FEFO actions, surplus, shortfall, transit, order-up-to |
 | [ui.test.ts](tests/ui.test.ts)                 | 5     | Dashboard renders all panels; approval works and is announced; sliders re-run the analysis; axe WCAG 2.2 AA |
 | [contrast.test.ts](tests/contrast.test.ts)     | 11    | Contrast ≥ 4.5:1 for every colour pair; no font under 12px                                                  |
+| [rules.test.ts](tests/rules.test.ts)           | 10    | Strict dates; expired stock excluded; no batch promised twice; id-safe names; every explanation branch      |
 
-**Coverage** (`npm run test:coverage`): 98.4% of statements and lines, 100% of functions, 88% of branches. CI fails below 98 / 100 / 85.
+**Coverage** (`npm run test:coverage`): 99.1% of statements and lines, 100% of functions, 91% of branches. CI fails below 99 / 100 / 90.
 
 CI ([ci.yml](.github/workflows/ci.yml)) runs format, lint, types, tests with coverage, the production build, the dependency audit and the bundle budget.
 

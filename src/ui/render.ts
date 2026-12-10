@@ -1,3 +1,4 @@
+import { forecastAtRisk, type Names } from '../domain/inventory';
 import type { Analysis, RiskLevel, Scenario, TransferProposal } from '../domain/types';
 import { byId, el, fillTable } from './dom';
 
@@ -8,6 +9,7 @@ const RISK_LABEL: Record<RiskLevel, string> = {
   ok: 'OK',
 };
 
+/** A coloured risk pill; the text, not the colour, carries the meaning. */
 function badge(risk: RiskLevel, text?: string): HTMLElement {
   return el('span', text ?? RISK_LABEL[risk], `badge ${risk}`);
 }
@@ -16,52 +18,86 @@ function days(n: number): string {
   return Number.isFinite(n) ? `${n.toFixed(1)} d` : '—';
 }
 
-export function renderAll(
-  scenario: Scenario,
-  analysis: Analysis,
-  approved: ReadonlySet<string>,
-  onApprove: (t: TransferProposal) => void,
-): void {
-  const name = (id: string): string =>
-    scenario.facilities.find((f) => f.id === id)?.name ??
-    scenario.medicines.find((m) => m.id === id)?.name ??
-    id;
+/** Network headline numbers, plus a one-line summary for screen readers. */
+export function renderKpis(a: Analysis): void {
+  const atRisk = a.forecasts.filter(forecastAtRisk).length;
+  const waste = a.expiryRisks.reduce((s, r) => s + (r.action === 'redistribute' ? r.unitsAtRisk : 0), 0);
+  const rescued = a.transfers.reduce((s, t) => s + t.wasteAvoided, 0);
+  const items: readonly (readonly [string, string])[] = [
+    [String(atRisk), 'stockouts predicted'],
+    [String(a.transfers.length), 'transfers proposed'],
+    [`${rescued}/${waste}`, 'expiring units rescued'],
+    [String(a.purchases.length), 'purchase orders'],
+  ];
+  byId('kpis').replaceChildren(
+    ...items.map(([value, label]) => {
+      const card = el('div', undefined, 'kpi');
+      card.append(el('span', value, 'kpi-v'), el('span', label, 'kpi-l'));
+      return card;
+    }),
+  );
+  byId('summary').textContent = items.map(([value, label]) => `${value} ${label}`).join(', ');
+}
 
-  renderKpis(analysis);
-
-  const list = byId<HTMLOListElement>('insights');
-  list.replaceChildren(
-    ...analysis.insights.map((i) => {
+/** The decision feed: why, who, and the recommended action, most severe first. */
+export function renderInsights(a: Analysis, names: Names): void {
+  byId<HTMLOListElement>('insights').replaceChildren(
+    ...a.insights.map((i) => {
       const li = el('li', undefined, `insight ${i.severity}`);
       const head = el('p', undefined, 'insight-head');
-      head.append(badge(i.severity), el('strong', ` ${name(i.medicineId)} · ${name(i.facilityId)}`));
+      head.append(
+        badge(i.severity),
+        el('strong', ` ${names.medicine(i.medicineId)} · ${names.facility(i.facilityId)}`),
+      );
       li.append(head, el('p', i.why), el('p', `Recommended: ${i.action}`, 'action'));
       return li;
     }),
   );
+}
 
+/** Medicine × facility matrix of days of cover. */
+export function renderForecast(scenario: Scenario, a: Analysis, names: Names): void {
   fillTable(
     byId('forecast'),
     'Days of stock left per medicine and facility',
     ['Medicine', ...scenario.facilities.map((f) => f.name)],
     scenario.medicines.map((m) => [
-      name(m.id),
+      names.medicine(m.id),
       ...scenario.facilities.map((fac) => {
-        const f = analysis.forecasts.find((x) => x.medicineId === m.id && x.facilityId === fac.id);
+        const f = a.forecasts.find((x) => x.medicineId === m.id && x.facilityId === fac.id);
         if (!f) return '—';
+        const out = f.stockoutDate ? ` · out ${f.stockoutDate}` : '';
         const cell = el('span', undefined, 'cell');
         cell.append(
           badge(f.risk, days(f.daysOfCover)),
-          el(
-            'small',
-            ` ${f.onHand} on hand · ${f.dailyDemand.toFixed(1)}/day${f.stockoutDate ? ` · out ${f.stockoutDate}` : ''}`,
-          ),
+          el('small', ` ${f.onHand} on hand · ${f.dailyDemand.toFixed(1)}/day${out}`),
         );
         return cell;
       }),
     ]),
   );
+}
 
+function approveButton(t: TransferProposal, done: boolean, names: Names, onApprove: () => void): HTMLElement {
+  const btn = el('button', done ? 'Approved' : 'Approve', done ? 'btn done' : 'btn');
+  btn.type = 'button';
+  btn.disabled = done;
+  btn.setAttribute(
+    'aria-label',
+    `Approve transfer of ${t.quantity} units of ${names.medicine(t.medicineId)} ` +
+      `from ${names.facility(t.fromFacilityId)} to ${names.facility(t.toFacilityId)}`,
+  );
+  btn.addEventListener('click', onApprove);
+  return btn;
+}
+
+/** Transfer proposals, each waiting for a human to approve it. */
+export function renderTransfers(
+  a: Analysis,
+  names: Names,
+  approved: ReadonlySet<string>,
+  onApprove: (t: TransferProposal) => void,
+): void {
   fillTable(
     byId('transfers'),
     'Transfer proposals awaiting approval',
@@ -76,77 +112,50 @@ export function renderAll(
       'Waste avoided',
       'Decision',
     ],
-    analysis.transfers.map((t) => {
-      const done = approved.has(t.id);
-      const btn = el('button', done ? 'Approved' : 'Approve', done ? 'btn done' : 'btn');
-      btn.type = 'button';
-      btn.disabled = done;
-      btn.setAttribute(
-        'aria-label',
-        `Approve transfer of ${t.quantity} units of ${name(t.medicineId)} from ${name(t.fromFacilityId)} to ${name(t.toFacilityId)}`,
-      );
-      btn.addEventListener('click', () => onApprove(t));
-      return [
-        name(t.medicineId),
-        name(t.fromFacilityId),
-        name(t.toFacilityId),
-        String(t.quantity),
-        `${t.batchId} (${t.batchExpiry})`,
-        `${t.distanceKm} km · ${t.transitDays} d`,
-        `+${t.coverGainedDays.toFixed(0)} d`,
-        String(t.wasteAvoided),
-        btn,
-      ];
-    }),
-  );
-
-  fillTable(
-    byId('expiry'),
-    'Batches at risk of expiring',
-    ['Medicine', 'Facility', 'Batch', 'Expires', 'Units', 'Units at risk', 'Action'],
-    analysis.expiryRisks.map((r) => [
-      name(r.medicineId),
-      name(r.facilityId),
-      r.batchId,
-      `${r.expiry} (${r.daysToExpiry} d)`,
-      String(r.quantity),
-      String(r.unitsAtRisk),
-      badge(
-        r.action === 'redistribute' || r.action === 'expired' ? 'high' : 'moderate',
-        r.action.replace('-', ' '),
-      ),
-    ]),
-  );
-
-  fillTable(
-    byId('purchases'),
-    'Purchase recommendations',
-    ['Medicine', 'Facility', 'Order units', 'Order by', 'Why'],
-    analysis.purchases.map((p) => [
-      name(p.medicineId),
-      name(p.facilityId),
-      String(p.quantity),
-      p.orderBy,
-      p.reason,
+    a.transfers.map((t) => [
+      names.medicine(t.medicineId),
+      names.facility(t.fromFacilityId),
+      names.facility(t.toFacilityId),
+      String(t.quantity),
+      `${t.batchId} (${t.batchExpiry})`,
+      `${t.distanceKm} km · ${t.transitDays} d`,
+      `+${t.coverGainedDays.toFixed(0)} d`,
+      String(t.wasteAvoided),
+      approveButton(t, approved.has(t.id), names, () => onApprove(t)),
     ]),
   );
 }
 
-function renderKpis(a: Analysis): void {
-  const atRisk = a.forecasts.filter((f) => f.risk === 'critical' || f.risk === 'high').length;
-  const waste = a.expiryRisks.reduce((s, r) => s + (r.action === 'redistribute' ? r.unitsAtRisk : 0), 0);
-  const saved = a.transfers.reduce((s, t) => s + t.wasteAvoided, 0);
-  const items: [string, string][] = [
-    [String(atRisk), 'stockouts predicted'],
-    [String(a.transfers.length), 'transfers proposed'],
-    [`${saved}/${waste}`, 'expiring units rescued'],
-    [String(a.purchases.length), 'purchase orders'],
-  ];
-  byId('kpis').replaceChildren(
-    ...items.map(([value, label]) => {
-      const card = el('div', undefined, 'kpi');
-      card.append(el('span', value, 'kpi-v'), el('span', label, 'kpi-l'));
-      return card;
-    }),
+/** Batches that will expire unused or should be dispensed first. */
+export function renderExpiry(a: Analysis, names: Names): void {
+  fillTable(
+    byId('expiry'),
+    'Batches at risk of expiring',
+    ['Medicine', 'Facility', 'Batch', 'Expires', 'Units', 'Units at risk', 'Action'],
+    a.expiryRisks.map((r) => [
+      names.medicine(r.medicineId),
+      names.facility(r.facilityId),
+      r.batchId,
+      `${r.expiry} (${r.daysToExpiry} d)`,
+      String(r.quantity),
+      String(r.unitsAtRisk),
+      badge(r.action === 'use-first' ? 'moderate' : 'high', r.action.replace('-', ' ')),
+    ]),
+  );
+}
+
+/** Purchase orders for what transfers can't cover. */
+export function renderPurchases(a: Analysis, names: Names): void {
+  fillTable(
+    byId('purchases'),
+    'Purchase recommendations',
+    ['Medicine', 'Facility', 'Order units', 'Order by', 'Why'],
+    a.purchases.map((p) => [
+      names.medicine(p.medicineId),
+      names.facility(p.facilityId),
+      String(p.quantity),
+      p.orderBy,
+      p.reason,
+    ]),
   );
 }

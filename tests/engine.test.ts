@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { analyze, DEFAULT_SETTINGS } from '../src/domain/analyze';
 import { addDays, daysBetween } from '../src/domain/dates';
+import { BUFFER_DAYS } from '../src/domain/redistribution';
 import { sampleScenario, TODAY } from '../src/data/sample';
 
 const result = analyze(sampleScenario);
@@ -10,7 +11,7 @@ describe('the challenge example (Medicine X at A/B/C)', () => {
   it('predicts Facility A runs out of Medicine X in about four days', () => {
     const a = fc('A', 'X');
     expect(a.onHand).toBe(5);
-    expect(a.daysOfCover).toBeGreaterThan(3);
+    expect(a.daysOfCover).toBeCloseTo(4.1, 1);
     expect(a.daysOfCover).toBeLessThan(5);
     expect(a.risk).toBe('critical');
   });
@@ -22,14 +23,16 @@ describe('the challenge example (Medicine X at A/B/C)', () => {
   it("flags that some of Facility B's Medicine X expires before it is used", () => {
     const risk = result.expiryRisks.find((r) => r.batchId === 'X-B-01')!;
     expect(risk.action).toBe('redistribute');
-    expect(risk.unitsAtRisk).toBeGreaterThan(0);
+    expect(risk.unitsAtRisk).toBe(31);
   });
 
   it('proposes a B → A transfer from the batch that would otherwise expire', () => {
     const t = result.transfers.find((x) => x.medicineId === 'X' && x.toFacilityId === 'A')!;
     expect(t.fromFacilityId).toBe('B');
     expect(t.batchId).toBe('X-B-01');
-    expect(t.wasteAvoided).toBeGreaterThan(0);
+    expect(t.quantity).toBe(21);
+    expect(t.wasteAvoided).toBe(21);
+    expect(t.coverGainedDays).toBeCloseTo(17.5, 0);
   });
 });
 
@@ -55,7 +58,9 @@ describe('network-wide decisions', () => {
       const sent = result.transfers
         .filter((x) => x.fromFacilityId === t.fromFacilityId && x.medicineId === t.medicineId)
         .reduce((s, x) => s + x.quantity, 0);
-      expect(donor.onHand - sent).toBeGreaterThanOrEqual(donor.dailyDemand * (med.leadTimeDays + 14) - 1);
+      expect(donor.onHand - sent).toBeGreaterThanOrEqual(
+        donor.dailyDemand * (med.leadTimeDays + BUFFER_DAYS) - 1,
+      );
     }
   });
 
