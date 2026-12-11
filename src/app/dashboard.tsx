@@ -3,6 +3,7 @@ import { CalendarDays, CircleCheck } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { formatDate } from '@/lib/format';
+import { AskPanel } from './ask-panel';
 import { downloadPlan, planDocument } from './export-plan';
 import { PlanBoard } from './plan-board';
 import { ExpiryTable, ForecastTable, OrdersTable, TransfersTable } from './plan-tables';
@@ -89,6 +90,7 @@ function PlanTabs(props: {
 export function Dashboard(): React.JSX.Element {
   const [plan, actions] = usePlan();
   const [view, setView] = useState<View>('board');
+  const [asking, setAsking] = useState(false);
   const pending = plan.analysis.transfers.filter((t) => !plan.approved.has(t.id)).length;
   return (
     <div className="grid min-h-dvh lg:grid-cols-[17rem_minmax(0,1fr)]">
@@ -100,6 +102,9 @@ export function Dashboard(): React.JSX.Element {
           onQuery={actions.setQuery}
           pending={pending}
           onApproveAll={actions.approveAll}
+          onAsk={() => {
+            setAsking(true);
+          }}
           onExport={() => {
             downloadPlan(planDocument(plan.analysis, plan.names, plan.approved), plan.scenario.today);
           }}
@@ -126,6 +131,14 @@ export function Dashboard(): React.JSX.Element {
           <PlanTabs plan={plan} actions={actions} view={view} onView={setView} />
         </main>
       </div>
+      {asking ? (
+        <AskPanel
+          plan={plan}
+          onClose={() => {
+            setAsking(false);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

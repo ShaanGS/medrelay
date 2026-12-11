@@ -1,4 +1,4 @@
-import { ChevronRight, Download, Network, Search } from 'lucide-react';
+import { ChevronRight, Download, Network, Search, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
@@ -12,6 +12,7 @@ export function Topbar(props: {
   readonly onExport: () => void;
   readonly pending: number;
   readonly onApproveAll: () => void;
+  readonly onAsk: () => void;
 }): React.JSX.Element {
   const current = VIEWS.find((v) => v.id === props.view)?.label ?? 'Overview';
   return (
@@ -40,6 +41,9 @@ export function Topbar(props: {
           />
         </div>
         <Separator orientation="vertical" className="mx-1 hidden h-6 sm:block" />
+        <Button variant="outline" onClick={props.onAsk}>
+          <Sparkles aria-hidden="true" className="text-fill-violet" /> Ask MedRelay
+        </Button>
         <Button variant="ghost" onClick={props.onExport}>
           <Download aria-hidden="true" /> Export
         </Button>
