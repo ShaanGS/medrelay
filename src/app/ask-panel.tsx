@@ -62,7 +62,7 @@ function PanelHeader({ onClose }: { readonly onClose: () => void }): React.JSX.E
         </Button>
       </div>
       <p className="text-sm text-muted-foreground">
-        An AI planning assistant that reads the live plan. It recommends; people decide.
+        A planning assistant that answers from the live plan. It recommends; people decide.
       </p>
     </>
   );
