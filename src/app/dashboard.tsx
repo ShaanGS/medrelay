@@ -4,6 +4,7 @@ import { Separator } from '@/components/ui/separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { formatDate } from '@/lib/format';
 import { AskPanel } from './ask-panel';
+import { NetworkMap } from './network-map';
 import { downloadPlan, planDocument } from './export-plan';
 import { PlanBoard } from './plan-board';
 import { ExpiryTable, ForecastTable, OrdersTable, TransfersTable } from './plan-tables';
@@ -127,6 +128,7 @@ export function Dashboard(): React.JSX.Element {
           </div>
           <Notice message={plan.message} />
           <StatCards summary={plan.summary} baseline={plan.baseline} demand={plan.demand} />
+          <NetworkMap plan={plan} />
           <Separator />
           <PlanTabs plan={plan} actions={actions} view={view} onView={setView} />
         </main>
